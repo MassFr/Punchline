@@ -428,6 +428,19 @@ function vinyl(label='PUNCHLINE',col='#ff5a36'){const grooves=Array.from({length
 const loader=(t='Chargement des sons…')=>`<div class="loading"><div class="dots"><i></i><i></i><i></i></div><div><b class="lp">${esc(t)}</b></div></div>`;
 const errBox=(msg)=>`<div class="err"><h3>Impossible de charger la musique</h3><p>${esc(msg)}</p><p>Vérifie ta connexion internet puis réessaie.</p><a class="btn sm" href="#">Retour à l’accueil</a></div>`;
 
+
+/* ============ MESURE D'AUDIENCE (Google Analytics, avec accord) ============
+   Les changements de page sont comptés par Analytics (mesure améliorée : historique du navigateur). */
+const Analytics={
+  load(){if(this.on||!window.PL_GA)return;this.on=true;window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};
+    gtag('js',new Date());gtag('config',window.PL_GA,{anonymize_ip:true});
+    const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(window.PL_GA);document.head.append(s)},
+  ask(){document.querySelector('.consent')?.remove();
+    const b=el(`<div class="consent" role="dialog" aria-label="Cookies"><p>Punchline utilise Google Analytics pour compter les visites, de façon anonyme. Tu acceptes ?</p><div><button class="btn sm ghost" data-c="no">Refuser</button><button class="btn sm" data-c="yes">Accepter</button></div></div>`);
+    b.onclick=e=>{const k=e.target.closest('[data-c]')?.dataset.c;if(!k)return;store.set('consent',k);b.remove();if(k==='yes')this.load()};document.body.append(b)},
+  init(){if(!window.PL_GA)return;const c=store.get('consent',null);if(c==='yes')this.load();else if(c===null)setTimeout(()=>this.ask(),1200);
+    document.addEventListener('click',e=>{if(e.target.closest('[data-cookies]')){e.preventDefault();this.ask()}})}};
+
 /* ============ ROUTEUR ============ */
 let cleanups=[],navTok=0;
 const onCleanup=fn=>cleanups.push(fn);
@@ -1447,7 +1460,7 @@ function TierEdit(key){
 {
   const vol=$('#vol');vol.value=Player.vol;vol.oninput=()=>Player.setVol(+vol.value);
   $('.vol').insertAdjacentHTML('afterbegin',I.vol);
-  $('.nojs')?.remove();paintLevel();initCursor();
+  $('.nojs')?.remove();paintLevel();initCursor();Analytics.init();
   if(PATH_MODE){
     /* anciens liens en # : on bascule vers la vraie adresse */
     const lh=decodeURIComponent(location.hash.slice(1));if(lh&&!document.getElementById(lh))history.replaceState(null,'',href(lh));
