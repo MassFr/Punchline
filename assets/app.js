@@ -492,7 +492,9 @@ function Shell({title,rounds,color}){
   onCleanup(()=>{timer.stop();cancelAnimationFrame(cRaf)});
   return{root,stage:$('.stage',root),timer,
     get score(){return score},
-    round(i){rEl.textContent=i;if(rounds)bar.style.transform=`scaleX(${(i-1)/rounds})`},
+    /* garde le haut du jeu visible (téléphone : on a souvent défilé pour atteindre « Lancer ») */
+    top(){const r=root.getBoundingClientRect(),h=$('.top')?.offsetHeight||0;if(r.top<h-4||r.top>innerHeight*.3)window.scrollTo({top:Math.max(0,scrollY+r.top-h-8),behavior:'smooth'})},
+    round(i){rEl.textContent=i;if(rounds)bar.style.transform=`scaleX(${(i-1)/rounds})`;this.top()},
     setRounds(n){rounds=n;$('.hud-round',root).innerHTML=`Manche <b class="r">0</b>/${n}`;rEl=$('.r',root)},
     add(n){if(!n)return;score+=n;const f=el(`<span class="float-pts">+${n}</span>`);$('.hud-score',root).append(f);setTimeout(()=>f.remove(),1000);
       const from=shown,to=score,t0=performance.now();cancelAnimationFrame(cRaf);const step=t=>{const k=Math.min(1,(t-t0)/600);shown=Math.round(from+(to-from)*(1-(1-k)**3));sEl.textContent=shown;if(k<1)cRaf=requestAnimationFrame(step)};cRaf=requestAnimationFrame(step)},
@@ -702,7 +704,7 @@ function BlindGame(id,tok){
   if(id==='custom')readShared();
   const cfg=btConfig(id);if(!cfg){setTimeout(()=>navTo(id==='custom'?'blindtest':'',{replace:true}));return el('<div></div>')}const box=el('<div></div>');let mode=store.get('btmode','choix');let rounds=cfg.single?store.get('btrounds',10):cfg.custom?(cfg.rounds??10):10;let selAlbums=cfg.single?store.get('btalb:'+cfg.id,[]):[];
   const boot=skip=>{const sh=Shell({title:'Blindtest · '+cfg.name,rounds:10,color:cfg.col});box.replaceChildren(sh.root);
-    const go=()=>runBlind(sh,cfg.custom?cfg:{...cfg,albums:selAlbums},mode,tok,()=>{if(isLive(tok))boot(true)},rounds||9999).catch(e=>{console.error(e);if(isLive(tok))sh.stage.innerHTML=errBox('La connexion a échoué.')});
+    const go=()=>(sh.top(),runBlind(sh,cfg.custom?cfg:{...cfg,albums:selAlbums},mode,tok,()=>{if(isLive(tok))boot(true)},rounds||9999).catch(e=>{console.error(e);if(isLive(tok))sh.stage.innerHTML=errBox('La connexion a échoué.')}));
     if(skip)return go();const best=Profile.get().best['bt-'+cfg.id]||0;
     sh.stage.innerHTML=`<div class="intro"><div><p class="q-sub">${esc(cfg.sub)}</p><h1>${esc(cfg.name)}</h1>
       <p>${cfg.custom?`${rounds||'Tous les'} extraits piochés chez ${esc(cfg.artists.join(', '))}${cfg.albums.length?` (albums : ${esc(cfg.albums.map(a=>a.name).join(', '))})`:''}. <a class="link" href="#blindtest">Modifier</a>`:cfg.single?`Toute la discographie de ${esc(cfg.name)} : albums, EP, singles. <b id="cnt">Recherche des titres…</b>`:`10 extraits${cfg.years?` sortis entre ${cfg.years[0]} et ${Math.min(cfg.years[1],new Date().getFullYear())}`:''}, piochés chez ${esc(shuffle(cfg.artists).slice(0,5).join(', '))} et ${Math.max(0,cfg.artists.length-5)} autres. Trouve le titre ; en saisie libre, le bon artiste rapporte aussi des points.`}</p>
@@ -851,11 +853,18 @@ async function poolFor(ctx,sh){const al=ctx.albums||[];const restricted=new Set(
   return out}
 
 /* données selon le choix : artistes choisis (questions) + albums d'autres artistes (fausses réponses) */
-async function albumsFor(n,ctx,sh){
+async function albumsFor(n,ctx,sh,need=Math.min(n,10)){
   if(!ctx.artists){const al=await API.albumPool(n,prog(sh));al.forEach(a=>a.main=true);return al}
-  const tr=await poolFor(ctx,sh);const main=shuffle(API.albumsOf(tr,ctx.albums&&ctx.albums.length?1:5));main.forEach(a=>a.main=true);
-  if(!main.length)throw new Error('empty');if(main.length>=8)return main;
-  const extra=await API.albumPool(8,prog(sh)).catch(()=>[]);return [...main,...extra.filter(x=>!main.some(m=>norm(m.name)===norm(x.name)))]}
+  const sel=ctx.albums&&ctx.albums.length;const same=(a,b)=>norm(a.name)===norm(b.name);
+  let main=shuffle(API.albumsOf(await poolFor(ctx,sh),sel?1:5));
+  /* albums choisis : on complète avec les autres albums des mêmes artistes */
+  if(sel&&main.length<need){let tr2=[];try{tr2=await poolFor({...ctx,albums:[]},sh)}catch{}
+    for(const a of shuffle(API.albumsOf(tr2,5)))if(!main.some(m=>same(m,a)))main.push(a)}
+  main.forEach(a=>a.main=true);if(main.length>=Math.max(8,need))return main;
+  /* pas assez : albums d'autres artistes, pour finir la partie et pour les fausses réponses */
+  const extra=(await API.albumPool(Math.max(8,need),prog(sh)).catch(()=>[])).filter(x=>!main.some(m=>same(m,x)));
+  if(main.length<need){const add=extra.splice(0,need-main.length);add.forEach(a=>a.main=true);main=[...main,...add]}
+  if(!main.length)throw new Error('empty');return [...main,...extra]}
 const mains=al=>al.filter(a=>a.main);
 async function tracksFor(n,ctx,sh,needYear=false){
   if(!ctx.artists)return API.trackPool(n,{needYear,onProg:prog(sh)});
@@ -892,8 +901,8 @@ const GAMES=[
  desc:'Une pochette pixelisée se précise seconde après seconde. Trouve l’album avant les autres.',
  long:'La pochette commence en gros pixels et devient nette en 20 secondes. Plus tu trouves l’album tôt, plus tu marques.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const al=await albumsFor(16,ctx,sh);if(!isLive(tok))return;const lines=[];let r=0;
-  const M=mains(al);M.slice(0,3).forEach(x=>loadImg(x.art));
+  sh.stage.innerHTML=loader();const al=await albumsFor(16,ctx,sh,12);if(!isLive(tok))return;const lines=[];let r=0;
+  const M=mains(al);sh.setRounds(Math.min(10,M.length));M.slice(0,3).forEach(x=>loadImg(x.art));
   for(const [ix,a] of M.entries()){if(r>=10||!isLive(tok))break;const img=await loadImg(a.art);if(!img)continue;r++;sh.round(r);if(M[ix+1])loadImg(M[ix+1].art);if(M[ix+2])loadImg(M[ix+2].art);
     sh.stage.innerHTML=`<div class="q"><div class="q-visual"><canvas width="480" height="480"></canvas></div><div><div class="q-title">Quel est cet album ?</div><p class="q-sub">La pochette se dévoile petit à petit.</p><div class="box"></div><div class="rv"></div></div></div>`;
     const cv=$('canvas',sh.stage),ctx=cv.getContext('2d'),sm=document.createElement('canvas'),sx=sm.getContext('2d');let last=0,on=true,raf=0;const t0=performance.now();
@@ -909,7 +918,7 @@ const GAMES=[
  desc:'Deux pochettes fondues en une seule image. Retrouve les deux albums.',
  long:'Deux pochettes sont superposées en transparence. Sélectionne les deux albums qui se cachent dedans parmi six propositions.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const all=await albumsFor(18,ctx,sh);if(!isLive(tok))return;const al=mains(all);if(al.length<2)throw new Error('empty');const R=Math.min(8,Math.floor(al.length/2));const lines=[];
+  sh.stage.innerHTML=loader();const all=await albumsFor(18,ctx,sh,16);if(!isLive(tok))return;const al=mains(all);if(al.length<2)throw new Error('empty');const R=Math.min(8,Math.floor(al.length/2));sh.setRounds(R);const lines=[];
   for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const A=al[2*i],B=al[2*i+1];
     const others=shuffle(all.filter(x=>x!==A&&x!==B)).slice(0,4);const opts=shuffle([A,B,...others]);
     sh.stage.innerHTML=`<div class="q"><div class="q-visual mix"><img class="a" src="${esc(A.art)}" alt=""><img class="b" src="${esc(B.art)}" alt=""></div>
@@ -930,7 +939,7 @@ const GAMES=[
  desc:'Deux pochettes, une seule est authentique. Repère la retouchée.',
  long:'Deux versions de la même pochette : l’une est la vraie, l’autre a été retouchée (miroir, couleurs, recadrage…). Les retouches deviennent subtiles au fil des manches.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const al=mains(await albumsFor(12,ctx,sh));if(!isLive(tok))return;const R=Math.min(10,al.length);const lines=[];
+  sh.stage.innerHTML=loader();const al=mains(await albumsFor(12,ctx,sh,10));if(!isLive(tok))return;const R=Math.min(10,al.length);sh.setRounds(R);const lines=[];
   const fake=r=>{const h=(a,b)=>a+rand(b-a);
     if(r<3)return pick([{n:'miroir + couleurs',t:'scaleX(-1)',f:`hue-rotate(${h(140,220)}deg)`},{n:'négatif',f:'invert(1)'},{n:'noir et blanc + miroir',t:'scaleX(-1)',f:'grayscale(1)'}]);
     if(r<7)return pick([{n:'couleurs',f:`hue-rotate(${h(60,120)}deg)`},{n:'miroir + zoom',t:'scaleX(-1) scale(1.2)'},{n:'saturation',f:'saturate(2.6) contrast(1.2)'},{n:'miroir',t:'scaleX(-1)'}]);
@@ -951,7 +960,7 @@ const GAMES=[
  desc:'Les titres d’un album sont mélangés. Retrouve l’ordre de la tracklist.',
  long:'Six titres d’un album, dans le désordre. Glisse-les (ou utilise les flèches) pour retrouver l’ordre de la tracklist. Tu peux écouter chaque extrait.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const al=mains(await albumsFor(10,ctx,sh));if(!isLive(tok))return;const lines=[];let r=0;
+  sh.stage.innerHTML=loader();const al=mains(await albumsFor(10,ctx,sh,8));if(!isLive(tok))return;const lines=[];let r=0;
   for(const a of al){if(r>=3||!isLive(tok))break;let tr;try{tr=await API.album(a.id)}catch{continue}
     const seen=new Set();tr=tr.filter(t=>t.dn===1&&!seen.has(norm(t.t))&&seen.add(norm(t.t)));if(tr.length<6)continue;
     let pickd=tr.length<=7?tr:shuffle(tr.map((t,i)=>i)).slice(0,6).sort((x,y)=>x-y).map(i=>tr[i]);
@@ -975,7 +984,8 @@ const GAMES=[
  desc:'Quatre sons, quatre années. Range-les du plus ancien au plus récent.',
  long:'Quatre sons d’artistes différents. Classe-les du plus ancien au plus récent ; écoute les extraits si tu hésites.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();let pool=await tracksFor(40,ctx,sh,true);const oneArt=ctx.artists&&ctx.artists.length<4;if(!isLive(tok))return;const lines=[];let r=0;
+  sh.stage.innerHTML=loader();let pool=await tracksFor(40,ctx,sh,true).catch(e=>{if(ctx.artists)return [];throw e});const oneArt=ctx.artists&&ctx.artists.length<4;if(!isLive(tok))return;
+  if(ctx.artists&&new Set(pool.map(s=>s.y)).size<12){const more=await API.trackPool(40,{needYear:true,onProg:prog(sh)}).catch(()=>[]);pool=[...pool,...shuffle(more)]}if(pool.length<4)throw new Error('empty');const lines=[];let r=0;
   while(r<5&&pool.length>=4){const set=[],ys=new Set(),as=new Set();for(const s of pool){if(ys.has(s.y)||(!oneArt&&as.has(s.q)))continue;set.push(s);ys.add(s.y);as.add(s.q);if(set.length===4)break}
     if(set.length<4)break;pool=pool.filter(s=>!set.includes(s));r++;sh.round(r);
     const sorted=[...set].sort((x,y)=>x.y-y.y);let disp=shuffle(set);while(disp.every((t,i)=>t===sorted[i]))disp=shuffle(set);
@@ -1036,7 +1046,7 @@ const GAMES=[
  long:'Écoute l’extrait et place le curseur sur l’année de sortie. Pile = 100 pts, chaque année d’écart en coûte 15. Les années viennent du catalogue iTunes.',
  async run(sh,ctx){const {tok,replay}=ctx;
   sh.stage.innerHTML=loader();const pool=await tracksFor(14,ctx,sh,true);if(!isLive(tok))return;
-  const Y=new Date().getFullYear(),R=Math.min(10,pool.length),lines=[];
+  const Y=new Date().getFullYear(),R=Math.min(10,pool.length),lines=[];sh.setRounds(R);
   for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const s=pool[i];
     sh.stage.innerHTML=`<div class="q"><div class="q-visual"><img src="${esc(s.art)}" alt=""></div><div><div class="q-title">${esc(s.t)}</div><p class="q-sub">${esc(s.q||s.a)} — en quelle année ?</p>
       <div class="eq on">${'<i></i>'.repeat(6)}</div><div class="year-big center" id="yv">2012</div><input class="range" type="range" min="1990" max="${Y}" value="2012" aria-label="Année"><div class="ticks"><span>1990</span><span>2008</span><span>${Y}</span></div>
@@ -1055,8 +1065,8 @@ const GAMES=[
  desc:'Un détail de pochette en gros plan. La caméra recule doucement : trouve l’album.',
  long:'On part d’un détail zoomé 7 fois, puis l’image recule en 20 secondes. Trouve l’album le plus tôt possible.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const al=await albumsFor(16,ctx,sh);if(!isLive(tok))return;const lines=[];let r=0;
-  const M=mains(al);M.slice(0,3).forEach(x=>loadImg(x.art));
+  sh.stage.innerHTML=loader();const al=await albumsFor(16,ctx,sh,12);if(!isLive(tok))return;const lines=[];let r=0;
+  const M=mains(al);sh.setRounds(Math.min(10,M.length));M.slice(0,3).forEach(x=>loadImg(x.art));
   for(const [ix,a] of M.entries()){if(r>=10||!isLive(tok))break;const img=await loadImg(a.art);if(!img)continue;r++;sh.round(r);if(M[ix+1])loadImg(M[ix+1].art);if(M[ix+2])loadImg(M[ix+2].art);
     const ox=15+rand(70),oy=15+rand(70);
     sh.stage.innerHTML=`<div class="q"><div class="q-visual zoom"><img src="${esc(a.art)}" alt="" style="transform-origin:${ox}% ${oy}%;transform:scale(7);transition:none"></div><div><div class="q-title">Quel est cet album ?</div><p class="q-sub">L’image recule petit à petit.</p><div class="box"></div><div class="rv"></div></div></div>`;
@@ -1269,8 +1279,8 @@ const GAMES=[
  desc:'Année, un titre, puis l’artiste et la pochette floue : trouve l’album avec le moins d’indices.',
  long:'Les indices tombent toutes les 8 secondes : l’année et le nombre de titres, puis un son de l’album, puis l’artiste avec la pochette floutée. Réponds au 1er indice pour 100 pts, au 2e pour 70, au 3e pour 40.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  sh.stage.innerHTML=loader();const all=await albumsFor(14,ctx,sh);const al=mains(all).filter(a=>a.y&&a.tracks.some(t=>norm(t.t)!==norm(a.name)));if(!isLive(tok))return;
-  const R=Math.min(8,al.length),lines=[];if(R<1)throw new Error('empty');
+  sh.stage.innerHTML=loader();const all=await albumsFor(14,ctx,sh,12);const al=mains(all).filter(a=>a.y&&a.tracks.some(t=>norm(t.t)!==norm(a.name)));if(!isLive(tok))return;
+  const R=Math.min(8,al.length),lines=[];if(R<1)throw new Error('empty');sh.setRounds(R);
   for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const a=al[i],tr=pick(a.tracks.filter(t=>norm(t.t)!==norm(a.name)));
     const clues=[`Sorti en ${a.y}${a.tc?' · '+a.tc+' titres':''}`,`Contient le son « ${tr.t} »`,`Un projet de ${a.artist}`];
     sh.stage.innerHTML=`<div class="q"><div class="q-visual"><span class="qmark">?</span><img src="${esc(a.art)}" alt="" style="filter:blur(40px) saturate(.4);transform:scale(1.2);opacity:0;transition:filter 1s,opacity .8s,transform 1s"></div>
@@ -1327,7 +1337,7 @@ function GameView(id,tok){
   const g=GAMES.find(x=>x.id===id);if(!g)return Home();const box=el('<div></div>');let opt=g.options?store.get('opt:'+g.id,g.options.def):null;if(g.options&&!g.options.choices.some(c=>c[0]===opt))opt=g.options.def;
   let picker=null;
   const boot=skip=>{const sh=Shell({title:g.title,rounds:g.rounds,color:g.col});box.replaceChildren(sh.root);
-    const go=()=>{const pk=picker?picker.get():null;return g.run(sh,{opt,tok,artists:pk?pk.artists:null,albums:pk?pk.albums:[],replay:()=>{if(isLive(tok))boot(true)}}).catch(e=>{console.error(e);if(isLive(tok))sh.stage.innerHTML=errBox(e.message==='empty'?'Pas assez de sons ou de pochettes trouvés.':e.message==='lyrics'?'Aucune parole trouvée sur LRCLIB pour ces sons.':'La connexion a échoué.')})};
+    const go=()=>{sh.top();const pk=picker?picker.get():null;return g.run(sh,{opt,tok,artists:pk?pk.artists:null,albums:pk?pk.albums:[],replay:()=>{if(isLive(tok))boot(true)}}).catch(e=>{console.error(e);if(isLive(tok))sh.stage.innerHTML=errBox(e.message==='empty'?'Pas assez de sons ou de pochettes trouvés.':e.message==='lyrics'?'Aucune parole trouvée sur LRCLIB pour ces sons.':'La connexion a échoué.')})};
     if(skip)return go();const best=Profile.get().best[g.id]||0;
     sh.stage.innerHTML=`<div class="intro"><div><p class="q-sub">Mini-jeu · ${g.rounds} manches</p><h1>${esc(g.title)}</h1><p>${esc(g.long)}</p>
       ${g.options?`<div class="opts-row">${g.options.choices.map(([k,l])=>`<button class="seg" data-o="${k}">${esc(l)}</button>`).join('')}</div>`:'<div style="height:14px"></div>'}
@@ -1396,14 +1406,19 @@ function TierEdit(key){
   let d=null;
   v.addEventListener('pointerdown',e=>{const c=e.target.closest('.tchip');if(!c||e.target.closest('[data-del]'))return;e.preventDefault();
     const r=c.getBoundingClientRect();d={c,id:c.dataset.id,x0:e.clientX,y0:e.clientY,ox:e.clientX-r.left,oy:e.clientY-r.top,on:false,pid:e.pointerId};c.setPointerCapture(e.pointerId)});
-  v.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.pid)return;
+  /* défilement auto quand on glisse près du haut ou du bas de l'écran (téléphone : rangs hors écran) */
+  let asRaf=0,lastPt=null;const autoScroll=()=>{asRaf=0;if(!d||!d.on||!lastPt)return;const top=($('.top')?.offsetHeight||0)+70,bot=innerHeight-(matchMedia('(max-width:600px)').matches?150:80);
+    const y=lastPt.clientY;const v=y<top?-Math.min(22,(top-y)/3+4):y>bot?Math.min(22,(y-bot)/3+4):0;if(v){scrollBy(0,v);move(lastPt)}if(v)asRaf=requestAnimationFrame(autoScroll)};
+  onCleanup(()=>cancelAnimationFrame(asRaf));
+  v.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.pid)return;lastPt={clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId};move(lastPt);if(d&&d.on&&!asRaf)asRaf=requestAnimationFrame(autoScroll)});
+  const move=e=>{if(!d)return;
     if(!d.on){if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5)return;d.on=true;d.g=d.c.cloneNode(true);d.g.classList.add('drag-ghost');d.g.style.width=d.c.offsetWidth+'px';document.body.append(d.g);d.c.classList.add('ghost-src');d.ph=el('<div class="ph"></div>')}
     d.g.style.transform=`translate3d(${e.clientX-d.ox}px,${e.clientY-d.oy}px,0) rotate(-4deg) scale(1.08)`;
     const t=document.elementFromPoint(e.clientX,e.clientY),z=t&&t.closest('.drop');$$('.drop.over',v).forEach(x=>x!==z&&x.classList.remove('over'));
     if(!z){d.ph.remove();d.z=null;return}z.classList.add('over');d.z=z;
     const cs=[...z.querySelectorAll('.tchip')].filter(x=>x!==d.c);let before=null;
     for(const x of cs){const r=x.getBoundingClientRect();if(e.clientY<r.top||(e.clientY<=r.bottom&&e.clientX<r.left+r.width/2)){before=x;break}}
-    if(before)z.insertBefore(d.ph,before);else z.append(d.ph)});
+    if(before)z.insertBefore(d.ph,before);else z.append(d.ph)};
   const end=e=>{if(!d||e.pointerId!==d.pid)return;const s=d;d=null;if(!s.on)return;s.g.remove();$$('.drop.over',v).forEach(x=>x.classList.remove('over'));
     if(s.z){const nextChip=s.ph.nextElementSibling;const f=findItem(s.id);const [it]=f.a.splice(f.i,1);const arr=zoneArr(s.z.dataset.z);
       let idx=nextChip?arr.findIndex(x=>x.id===nextChip.dataset.id):arr.length;if(idx<0)idx=arr.length;arr.splice(idx,0,it);save()}
