@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Punchline — jeux de rap</title>
 <meta name="theme-color" content="#2a33ff">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,7 +47,8 @@ h1,h2,h3{font-family:var(--fd);line-height:1.05;margin:0;text-wrap:balance;lette
 .logo-mk i:nth-child(3){left:10px;top:0;background:var(--coral);transform:rotate(8deg);box-shadow:0 0 0 2px var(--night)}
 .logo:hover .logo-mk i:nth-child(1){transform:translate3d(-3px,0,0) rotate(-18deg)}.logo:hover .logo-mk i:nth-child(3){transform:translate3d(3px,0,0) rotate(16deg)}
 .nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
-.nav a{padding:9px 14px;border-radius:99px;font-weight:600;font-size:15px;transition:background .2s,color .2s}
+.nav a{flex:none;display:flex;align-items:center;padding:9px 14px;border-radius:99px;font-weight:600;font-size:15px;white-space:nowrap;transition:background .2s,color .2s}
+.nav .ni,.nav .s{display:none}
 .nav a:hover,.nav a.on{background:#ffffff14}
 .nav a.on{color:var(--coral)}
 .vol{display:flex;align-items:center;gap:8px}
@@ -453,6 +454,19 @@ footer .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
 .yn .btn{min-height:64px;font-size:17px;white-space:normal;line-height:1.2}
 .yn .yes{background:var(--ok);color:var(--ink)}.yn .no{background:var(--coral)}
 .yn .btn.good{box-shadow:0 0 0 4px var(--paper);animation:pop .45s var(--spring)}.yn .btn.bad{animation:shake .4s}.yn .btn.dim{opacity:.35}
+@media(max-width:600px){
+  /* téléphone : menu en barre d'onglets en bas de l'écran */
+  .top{padding-top:max(10px,env(safe-area-inset-top));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  .lvl{margin-left:auto}
+  .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;margin:0;overflow:visible;
+    padding:6px max(6px,env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-right));background:var(--night);border-top:1px solid #ffffff1c;box-shadow:0 -10px 30px #0006}
+  .nav a{flex-direction:column;justify-content:center;gap:3px;padding:7px 2px;border-radius:14px;font-size:11.5px;font-weight:700;min-height:54px;color:#c9ccff}
+  .nav a.on{background:#ffffff12;color:var(--coral)}
+  .nav .ni{display:block;width:23px;height:23px}
+  .nav .l{display:none}.nav .s{display:inline}
+  body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+  .toast{bottom:calc(88px + env(safe-area-inset-bottom))}
+}
 @media(max-width:520px){.yn{grid-template-columns:minmax(0,1fr)}}
 /* top 10 */
 .top10{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:clamp(18px,4vw,44px);align-items:start}
@@ -554,7 +568,7 @@ html.cc-out .cur-dot,html.cc-out .cur-ring{opacity:0}
 <body>
 <header class="top">
   <a class="logo" href="#"><span class="logo-mk" aria-hidden="true"><i></i><i></i><i></i></span><b>Punchline</b></a>
-  <nav class="nav"><a href="#" data-r="home">Accueil</a><a href="#blindtest" data-r="b">Blindtest</a><a href="#jeux" data-r="jeu">Mini-jeux</a><a href="#tierlist" data-r="tier">Tierlist</a><a href="#classements" data-r="class">Classements</a></nav>
+  <nav class="nav"><a href="#" data-r="home"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Accueil</span></a><a href="#blindtest" data-r="b"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 15a8 8 0 0116 0"/><rect x="3" y="14" width="4.5" height="7" rx="1.5"/><rect x="16.5" y="14" width="4.5" height="7" rx="1.5"/></svg><span>Blindtest</span></a><a href="#jeux" data-r="jeu"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Mini-jeux</span></a><a href="#tierlist" data-r="tier"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h3M10 6h10M4 12h3M10 12h7M4 18h3M10 18h4"/></svg><span>Tierlist</span></a><a href="#classements" data-r="class"><svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3"/></svg><span class="l">Classements</span><span class="s">Top</span></a></nav>
   <label class="vol" title="Volume"><input type="range" min="0" max="1" step="0.05" id="vol" aria-label="Volume"></label>
   <div class="lvl" id="lvl"></div>
 </header>
