@@ -940,7 +940,7 @@ function vinyl(label='PUNCHLINE',col='#ff5a36'){const grooves=Array.from({length
   <text x="100" y="97" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="800" font-size="10" fill="#0c0f3a">${esc(label)}</text>
   <text x="100" y="112" text-anchor="middle" font-family="Archivo,sans-serif" font-weight="700" font-size="6.5" fill="#0c0f3a">FACE A · 33 TOURS</text><circle cx="100" cy="100" r="3.2" fill="#0c0f3a"/></svg>`}
 const loader=(t='Chargement des sons…')=>`<div class="loading"><div class="dots"><i></i><i></i><i></i></div><div><b class="lp">${esc(t)}</b></div></div>`;
-const errBox=(msg)=>`<div class="err"><h3>Impossible de charger la musique</h3><p>${esc(msg)}</p><p>Vérifie ta connexion internet : les extraits de 30 secondes et les pochettes viennent de l’API iTunes d’Apple.</p><a class="btn sm" href="#">Retour à l’accueil</a></div>`;
+const errBox=(msg)=>`<div class="err"><h3>Impossible de charger la musique</h3><p>${esc(msg)}</p><p>Vérifie ta connexion internet puis réessaie.</p><a class="btn sm" href="#">Retour à l’accueil</a></div>`;
 
 /* ============ ROUTEUR ============ */
 let cleanups=[],navTok=0;
@@ -1127,7 +1127,7 @@ function Home(){
     <div class="grid">${GAMES.map(gameCard).join('')}</div></div></section>
   <section class="band"><div class="wrap"><div class="tier-promo"><div><h2>Tierlists</h2><p>Classe les légendes du rap, les groupes de rock, les monuments de la chanson ou les albums cultes de S à D. Crée les tiennes, elles restent enregistrées dans ton navigateur.</p><a class="btn" href="#tierlist">${I.tier}Ouvrir les tierlists</a></div>
     <div class="mini-tier">${[['S','#ff5a36'],['A','#ffb000'],['B','#ffe14d'],['C','#2fe39b'],['D','#4dd2ff']].map(([n,c],i)=>`<div><b style="background:${c}">${n}</b><i style="animation-delay:${-i*.4}s"></i></div>`).join('')}</div></div></div></section>
-  <footer><div class="wrap"><span>Punchline · rap, rock, variété, chanson · projet perso, solo, sans compte.</span><span>Extraits de 30 s et pochettes : API iTunes d’Apple.</span></div></footer></div>`);
+  <footer><div class="wrap"><span>Punchline · rap, rock, variété, chanson · projet perso, solo, sans compte.</span></div></footer></div>`);
   fillWall(v);watchOffscreen(v);
   $('#quick',v).onclick=()=>{location.hash='jeu-'+pick(GAMES).id};
   return v}
