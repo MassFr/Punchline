@@ -14,7 +14,9 @@
       if(raw.startsWith('#'))r=raw.slice(1);
       else if(a.origin===location.origin&&a.pathname.startsWith(BASE))r=pathToRoute(decodeURIComponent(a.pathname).slice(BASE.length))+a.search;
       else return;
-      e.preventDefault();if(r===curRoute()){window.scrollTo({top:0,behavior:'smooth'});return}navTo(r)});
-  }else addEventListener('hashchange',render);
+      e.preventDefault();if(r===curRoute()){scrollForRoute(routeBare(r),true);return}navTo(r)});
+  }else{addEventListener('hashchange',render);
+    /* même rubrique recliquée : on y retourne au lieu de ne rien faire */
+    document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;const r=decodeURIComponent(a.getAttribute('href').slice(1));if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();if(r===curRoute())scrollForRoute(routeBare(r),true);else navTo(r)})}
   render();
 }
