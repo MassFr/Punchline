@@ -233,12 +233,15 @@ const errBox=(msg)=>`<div class="err"><h3>Impossible de charger la musique</h3><
 /* ============ MESURE D'AUDIENCE (Google Analytics, avec accord) ============
    Les changements de page sont comptés par Analytics (mesure améliorée : historique du navigateur). */
 const Analytics={
-  /* la balise est chargée dans <head> de chaque page (mode consentement : sans cookie par défaut) */
-  set(ok){if(window.gtag)gtag('consent','update',{analytics_storage:ok?'granted':'denied'})},
+  /* conforme CNIL : rien n'est chargé ni envoyé à Google avant un clic sur « Accepter » */
+  load(){if(this.on||!window.PL_GA)return;this.on=true;window.dataLayer=window.dataLayer||[];window.gtag=function(){dataLayer.push(arguments)};
+    gtag('js',new Date());gtag('config',window.PL_GA);
+    const s=document.createElement('script');s.async=true;s.src='https://www.googletagmanager.com/gtag/js?id='+encodeURIComponent(window.PL_GA);document.head.append(s)},
   ask(){document.querySelector('.consent')?.remove();
     const b=el(`<div class="consent" role="dialog" aria-label="Cookies"><p>Punchline utilise Google Analytics pour compter les visites. Tu acceptes les cookies de mesure ?</p><div><button class="btn sm ghost" data-c="no">Refuser</button><button class="btn sm" data-c="yes">Accepter</button></div></div>`);
-    b.onclick=e=>{const k=e.target.closest('[data-c]')?.dataset.c;if(!k)return;store.set('consent',k);b.remove();this.set(k==='yes')};document.body.append(b)},
-  init(){if(!window.PL_GA)return;const c=store.get('consent',null);if(c===null)setTimeout(()=>this.ask(),1200);
+    b.onclick=e=>{const k=e.target.closest('[data-c]')?.dataset.c;if(!k)return;const was=store.get('consent',null);store.set('consent',k);b.remove();
+      if(k==='yes')this.load();else if(was==='yes')location.reload()};document.body.append(b)},
+  init(){if(!window.PL_GA)return;const c=store.get('consent',null);if(c==='yes')this.load();else if(c===null)setTimeout(()=>this.ask(),1200);
     document.addEventListener('click',e=>{if(e.target.closest('[data-cookies]')){e.preventDefault();this.ask()}})}};
 
 /* ============ ROUTEUR ============ */
