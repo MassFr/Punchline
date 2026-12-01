@@ -2,7 +2,7 @@
 {
   const vol=$('#vol');vol.value=Player.vol;vol.oninput=()=>Player.setVol(+vol.value);
   $('.vol').insertAdjacentHTML('afterbegin',I.vol);
-  $('.nojs')?.remove();paintLevel();initCursor();
+  $('.nojs')?.remove();paintLevel();initCursor();Analytics.init();
   if(PATH_MODE){
     /* anciens liens en # : on bascule vers la vraie adresse */
     const lh=decodeURIComponent(location.hash.slice(1));if(lh&&!document.getElementById(lh))history.replaceState(null,'',href(lh));

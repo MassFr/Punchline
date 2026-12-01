@@ -10,7 +10,8 @@ ROOT = pathlib.Path(__file__).parent
 SRC = ROOT / 'src'
 DIST = ROOT / 'dist'
 JS_FILES = ['data.js', 'routes.js', 'core.js', 'views.js', 'games.js', 'tier.js', 'main.js']
-STATIC = ['og.png', 'icon.png', 'favicon.png', 'favicon.ico']   # copiés depuis ROOT/static
+GA_ID = 'G-PZVXJFFPZB'   # identifiant de mesure Google Analytics (G-XXXXXXX), vide = pas d'Analytics
+STATIC = ['og.png', 'icon.png', 'favicon.png', 'favicon.ico', 'google8125030e0dc8c065.html']   # copiés depuis ROOT/static
 
 tpl = (SRC / 'index.html').read_text()
 css = (SRC / 'style.css').read_text()
@@ -39,7 +40,7 @@ def footer():
             + col('Blindtests', foot['blind'] + [('bt-custom', 'Crée ton blindtest')])
             + col('Mini-jeux', foot['games'][:8]) + col('Encore plus de jeux', foot['games'][8:])
             + col('Tierlists', foot['tiers'])
-            + '</div><p class="tag">Punchline · blindtests et jeux musicaux : rap, rock, variété, chanson française. Gratuit, sans compte.</p></div></footer>')
+            + '</div><p class="tag">Punchline · blindtests et jeux musicaux : rap, rock, variété, chanson française. Gratuit, sans compte.' + (' · <button type="button" data-cookies>Cookies</button>' if GA_ID else '') + '</p></div></footer>')
 
 
 def meta(p):
@@ -84,7 +85,7 @@ def page(p, base):
         assets_css, assets_js = f'<style>{css}</style>', f'<script>{js}</script>'
     else:
         assets_css = f'<link rel="stylesheet" href="{base}assets/style.css?v={ver}">'
-        assets_js = f'<script>window.PL_BASE={json.dumps(base)}</script><script src="{base}assets/app.js?v={ver}"></script>'
+        assets_js = f'<script>window.PL_BASE={json.dumps(base)};window.PL_GA={json.dumps(GA_ID)}</script><script src="{base}assets/app.js?v={ver}"></script>'
     out = (tpl.replace('<!--META-->', meta(p)).replace('<!--CONTENT-->', p['html']).replace('<!--FOOT-->', footer())
            .replace('VOLICON', ''))
     out = fix_links(out, base)
