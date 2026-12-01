@@ -55,14 +55,19 @@ function TierEdit(key){
   let d=null;
   v.addEventListener('pointerdown',e=>{const c=e.target.closest('.tchip');if(!c||e.target.closest('[data-del]'))return;e.preventDefault();
     const r=c.getBoundingClientRect();d={c,id:c.dataset.id,x0:e.clientX,y0:e.clientY,ox:e.clientX-r.left,oy:e.clientY-r.top,on:false,pid:e.pointerId};c.setPointerCapture(e.pointerId)});
-  v.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.pid)return;
+  /* défilement auto quand on glisse près du haut ou du bas de l'écran (téléphone : rangs hors écran) */
+  let asRaf=0,lastPt=null;const autoScroll=()=>{asRaf=0;if(!d||!d.on||!lastPt)return;const top=($('.top')?.offsetHeight||0)+70,bot=innerHeight-(matchMedia('(max-width:600px)').matches?150:80);
+    const y=lastPt.clientY;const v=y<top?-Math.min(22,(top-y)/3+4):y>bot?Math.min(22,(y-bot)/3+4):0;if(v){scrollBy(0,v);move(lastPt)}if(v)asRaf=requestAnimationFrame(autoScroll)};
+  onCleanup(()=>cancelAnimationFrame(asRaf));
+  v.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.pid)return;lastPt={clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId};move(lastPt);if(d&&d.on&&!asRaf)asRaf=requestAnimationFrame(autoScroll)});
+  const move=e=>{if(!d)return;
     if(!d.on){if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<5)return;d.on=true;d.g=d.c.cloneNode(true);d.g.classList.add('drag-ghost');d.g.style.width=d.c.offsetWidth+'px';document.body.append(d.g);d.c.classList.add('ghost-src');d.ph=el('<div class="ph"></div>')}
     d.g.style.transform=`translate3d(${e.clientX-d.ox}px,${e.clientY-d.oy}px,0) rotate(-4deg) scale(1.08)`;
     const t=document.elementFromPoint(e.clientX,e.clientY),z=t&&t.closest('.drop');$$('.drop.over',v).forEach(x=>x!==z&&x.classList.remove('over'));
     if(!z){d.ph.remove();d.z=null;return}z.classList.add('over');d.z=z;
     const cs=[...z.querySelectorAll('.tchip')].filter(x=>x!==d.c);let before=null;
     for(const x of cs){const r=x.getBoundingClientRect();if(e.clientY<r.top||(e.clientY<=r.bottom&&e.clientX<r.left+r.width/2)){before=x;break}}
-    if(before)z.insertBefore(d.ph,before);else z.append(d.ph)});
+    if(before)z.insertBefore(d.ph,before);else z.append(d.ph)};
   const end=e=>{if(!d||e.pointerId!==d.pid)return;const s=d;d=null;if(!s.on)return;s.g.remove();$$('.drop.over',v).forEach(x=>x.classList.remove('over'));
     if(s.z){const nextChip=s.ph.nextElementSibling;const f=findItem(s.id);const [it]=f.a.splice(f.i,1);const arr=zoneArr(s.z.dataset.z);
       let idx=nextChip?arr.findIndex(x=>x.id===nextChip.dataset.id):arr.length;if(idx<0)idx=arr.length;arr.splice(idx,0,it);save()}

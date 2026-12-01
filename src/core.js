@@ -293,7 +293,9 @@ function Shell({title,rounds,color}){
   onCleanup(()=>{timer.stop();cancelAnimationFrame(cRaf)});
   return{root,stage:$('.stage',root),timer,
     get score(){return score},
-    round(i){rEl.textContent=i;if(rounds)bar.style.transform=`scaleX(${(i-1)/rounds})`},
+    /* garde le haut du jeu visible (téléphone : on a souvent défilé pour atteindre « Lancer ») */
+    top(){const r=root.getBoundingClientRect(),h=$('.top')?.offsetHeight||0;if(r.top<h-4||r.top>innerHeight*.3)window.scrollTo({top:Math.max(0,scrollY+r.top-h-8),behavior:'smooth'})},
+    round(i){rEl.textContent=i;if(rounds)bar.style.transform=`scaleX(${(i-1)/rounds})`;this.top()},
     setRounds(n){rounds=n;$('.hud-round',root).innerHTML=`Manche <b class="r">0</b>/${n}`;rEl=$('.r',root)},
     add(n){if(!n)return;score+=n;const f=el(`<span class="float-pts">+${n}</span>`);$('.hud-score',root).append(f);setTimeout(()=>f.remove(),1000);
       const from=shown,to=score,t0=performance.now();cancelAnimationFrame(cRaf);const step=t=>{const k=Math.min(1,(t-t0)/600);shown=Math.round(from+(to-from)*(1-(1-k)**3));sEl.textContent=shown;if(k<1)cRaf=requestAnimationFrame(step)};cRaf=requestAnimationFrame(step)},
