@@ -995,11 +995,17 @@ const GAMES=[
  desc:'Les lettres d’un nom d’artiste sont mélangées. Remets-les dans l’ordre.',
  long:'Un nom d’artiste (rap, variété, rock ou chanson), lettres mélangées. Clique les lettres ou tape au clavier. 30 secondes par nom ; un indice coûte 15 points.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  const names=(ctx.artists&&ctx.artists.length?shuffle(ctx.artists.filter(n=>/[a-z]/i.test(n))):shuffle(cleanNames())).slice(0,10);const lines=[];
+  let names=(ctx.artists&&ctx.artists.length?shuffle(ctx.artists.filter(n=>/[a-z]/i.test(n))):shuffle(cleanNames())).slice(0,10);const titleOf={};
+  if(ctx.artists&&ctx.artists.length&&names.length<10){
+    /* artistes choisis : on complète avec des titres de leurs sons */
+    let tr=[];try{tr=await poolFor(ctx,sh)}catch{}const seen=new Set(names.map(n=>lettersOf(n)));
+    for(const t of shuffle(tr)){if(names.length>=10)break;const n=String(t.t||'').replace(/\s*[\(\[].*$/,'').replace(/\s-\s.*$/,'').trim();const L=lettersOf(n).replace(/[^A-Z]/g,'');
+      if(L.length<3||L.length>14||seen.has(lettersOf(n)))continue;seen.add(lettersOf(n));names.push(n);titleOf[n]=t.a||ctx.artists[0]}}
+  if(!names.length)throw new Error('empty');sh.setRounds&&sh.setRounds(names.length);const lines=[];
   for(let i=0;i<names.length;i++){if(!isLive(tok))return;sh.round(i+1);const name=names[i],chars=[...lettersOf(name)];
     const target=chars.filter(c=>/[A-Z]/.test(c));let tiles=shuffle(target);for(let g=0;g<6&&tiles.join('')===target.join('');g++)tiles=shuffle(target);
     let fill=[],hints=0;
-    sh.stage.innerHTML=`<div class="center"><div class="q-title">Qui se cache là-dedans ?</div><p class="q-sub">${target.length} lettres</p><div class="slots"></div><div class="tiles" style="margin-top:28px"></div>
+    sh.stage.innerHTML=`<div class="center"><div class="q-title">${titleOf[name]?'Quel est ce titre ?':'Qui se cache là-dedans ?'}</div><p class="q-sub">${titleOf[name]?'Un son de '+esc(titleOf[name])+' · ':''}${target.length} lettres</p><div class="slots"></div><div class="tiles" style="margin-top:28px"></div>
       <div class="cta" style="justify-content:center;margin-top:26px"><button class="btn sm ghost" id="hint">Indice (−15)</button><button class="btn sm ghost" id="skip">Passer</button></div><div class="rv" style="max-width:520px;margin:0 auto"></div></div>`;
     const sEl=$('.slots',sh.stage),tEl=$('.tiles',sh.stage);
     const paint=()=>{let k=0;sEl.innerHTML=chars.map(c=>{if(!/[A-Z]/.test(c))return`<span class="slot fixed">${c===' '?'':esc(c)}</span>`;const f=fill[k];const h=`<button class="slot ${f!=null?'fill':''}" data-s="${k}" ${k<hints?'disabled':''}>${f!=null?tiles[f]:''}</button>`;k++;return h}).join('');
@@ -1065,13 +1071,25 @@ const GAMES=[
  desc:'Un nom d’artiste est caché dans la grille. Glisse sur les lettres pour le trouver.',
  long:'Un artiste se cache dans la grille : à l’horizontale, à la verticale ou en diagonale, parfois à l’envers. Glisse le doigt ou la souris d’une lettre à l’autre. 60 secondes par grille.',
  async run(sh,ctx){const {tok,replay}=ctx;
-  const src=ctx.artists&&ctx.artists.length?ctx.artists:cleanNames();const names=shuffle(src.map(n=>({n,w:lettersOf(n).replace(/[^A-Z]/g,'')})).filter(x=>x.w.length>=3&&x.w.length<=12)).slice(0,5);if(!names.length)throw new Error('empty');const lines=[];
+  const word=n=>lettersOf(n).replace(/[^A-Z]/g,''),okLen=x=>x.w.length>=3&&x.w.length<=12;
+  let names;
+  if(ctx.artists&&ctx.artists.length){
+    /* artistes choisis : leurs noms, puis des titres de leurs sons pour avoir 5 grilles */
+    names=shuffle(ctx.artists.map(n=>({n,w:word(n),k:'artiste'})).filter(okLen));
+    if(names.length<5){let tr=[];try{tr=await poolFor(ctx,sh)}catch{}
+      const seen=new Set(names.map(x=>x.w));
+      for(const t of shuffle(tr)){const n=String(t.t||'').replace(/\s*[\(\[].*$/,'').replace(/\s-\s.*$/,'').trim(),w=word(n);
+        if(names.length>=5)break;if(!okLen({w})||seen.has(w))continue;seen.add(w);names.push({n,w,k:'titre',by:t.a||ctx.artists[0]})}
+      if(names.length<5){for(const n of shuffle(cleanNames())){const w=word(n);if(names.length>=5)break;if(!okLen({w})||seen.has(w))continue;seen.add(w);names.push({n,w,k:'artiste'})}}}
+    names=names.slice(0,5);
+  }else names=shuffle(cleanNames().map(n=>({n,w:word(n),k:'artiste'})).filter(okLen)).slice(0,5);
+  if(!names.length)throw new Error('empty');sh.setRounds&&sh.setRounds(names.length);const lines=[];
   const AZ='AEEIIOUSNRTLMDBCPKZYJGHFVWX';const dirs=[[0,1],[1,0],[1,1],[-1,1],[0,-1],[-1,0],[-1,-1],[1,-1]];
   for(let i=0;i<names.length;i++){if(!isLive(tok))return;sh.round(i+1);const {n,w}=names[i];const N=Math.max(8,w.length);
     let g,path;for(let tries=0;tries<200;tries++){const [dr,dc]=pick(dirs),r0=rand(N),c0=rand(N),re=r0+dr*(w.length-1),ce=c0+dc*(w.length-1);if(re<0||re>=N||ce<0||ce>=N)continue;
       path=[...w].map((_,k)=>[r0+dr*k,c0+dc*k]);break}
     g=Array.from({length:N},()=>Array.from({length:N},()=>AZ[rand(AZ.length)]));path.forEach(([r,c],k)=>g[r][c]=w[k]);
-    sh.stage.innerHTML=`<div class="center"><div class="q-title">Trouve l’artiste caché</div><p class="q-sub">${w.length} lettres · <span id="hint"></span></p>
+    const it=names[i];sh.stage.innerHTML=`<div class="center"><div class="q-title">${it.k==='titre'?'Trouve le titre caché':'Trouve l’artiste caché'}</div><p class="q-sub">${it.k==='titre'?'Un son de '+esc(it.by)+' · ':''}${w.length} lettres · <span id="hint"></span></p>
       <div class="ws" style="grid-template-columns:repeat(${N},minmax(0,1fr))">${g.map((row,r)=>row.map((ch,c)=>`<span data-r="${r}" data-c="${c}">${ch}</span>`).join('')).join('')}</div><div class="rv" style="max-width:520px;margin:0 auto"></div></div>`;
     const ws=$('.ws',sh.stage),cell=(r,c)=>ws.children[r*N+c];
     const t1=setTimeout(()=>{const h=$('#hint',sh.stage);if(h)h.textContent='indice : commence par '+w[0];},25000);onCleanup(()=>clearTimeout(t1));
