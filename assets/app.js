@@ -440,8 +440,7 @@ const curRoute=()=>{
   return decodeURIComponent(location.hash.slice(1))};
 function navTo(r,o={}){
   if(PATH_MODE){history[o.replace?'replaceState':'pushState'](null,'',href(r));if(!o.silent)render()}
-  else if(o.silent||o.replace)history.replaceState(null,'','#'+r),o.silent||render();
-  else location.hash=r}
+  else{history[o.replace||o.silent?'replaceState':'pushState'](null,'','#'+r);if(!o.silent)render()}}
 /* liens internes : vraie adresse dans le href (lisible par Google), navigation sans rechargement */
 function linkify(root){if(!PATH_MODE)return;$$('a[href^="#"]',root).forEach(a=>{a.setAttribute('href',href(a.getAttribute('href').slice(1)))})}
 function setMeta(r){const m=pageMeta(r);document.title=m.title;
@@ -449,6 +448,10 @@ function setMeta(r){const m=pageMeta(r);document.title=m.title;
   set('meta[name="description"]','content',m.desc);set('meta[property="og:title"]','content',m.title);set('meta[property="og:description"]','content',m.desc);
   const u=SITE_URL+routeToPath(routeBare(r));set('link[rel="canonical"]','href',u);set('meta[property="og:url"]','content',u);
   set('meta[name="robots"]','content',m.index===false?'noindex,follow':'index,follow,max-image-preview:large')}
+/* position de la page pour une rubrique (Mini-jeux = section des jeux de l'accueil) */
+function scrollForRoute(h,smooth){const b=smooth?'smooth':'instant';
+  const t=h==='jeux'&&$('#jeux');if(t){const y=t.getBoundingClientRect().top+scrollY-($('.top')?.offsetHeight||0)-8;window.scrollTo({top:Math.max(0,y),behavior:b})}
+  else window.scrollTo({top:0,behavior:b})}
 async function render(){
   const tok=++navTok;cleanups.splice(0).forEach(f=>{try{f()}catch{}});Player.stop(150);
   const full=curRoute(),h=routeBare(full);const app=$('#app');
@@ -467,7 +470,7 @@ async function render(){
   }catch(e){console.error(e);v=el(`<section class="band"><div class="wrap err"><h3>Oups, cette page a planté</h3><p>${esc(e&&e.message||e)}</p><a class="btn sm" href="#">Accueil</a></div></section>`)}
   if(v&&(h==='jeux'||!v.querySelector('h1'))){const m=pageMeta(h);v.prepend(el(`<h1 class="sr-only">${esc(m.h1)}</h1>`))}
   linkify(v);app.replaceChildren(v);app.classList.remove('leave');
-  if(h==='jeux'){$('#jeux')?.scrollIntoView()}else window.scrollTo(0,0);
+  scrollForRoute(h,false);
 }
 /* ============ COQUILLE DE JEU (HUD, timer, score) ============ */
 function Shell({title,rounds,color}){
@@ -1423,7 +1426,9 @@ function TierEdit(key){
       if(raw.startsWith('#'))r=raw.slice(1);
       else if(a.origin===location.origin&&a.pathname.startsWith(BASE))r=pathToRoute(decodeURIComponent(a.pathname).slice(BASE.length))+a.search;
       else return;
-      e.preventDefault();if(r===curRoute()){window.scrollTo({top:0,behavior:'smooth'});return}navTo(r)});
-  }else addEventListener('hashchange',render);
+      e.preventDefault();if(r===curRoute()){scrollForRoute(routeBare(r),true);return}navTo(r)});
+  }else{addEventListener('hashchange',render);
+    /* même rubrique recliquée : on y retourne au lieu de ne rien faire */
+    document.addEventListener('click',e=>{const a=e.target.closest('a[href^="#"]');if(!a)return;const r=decodeURIComponent(a.getAttribute('href').slice(1));if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;e.preventDefault();if(r===curRoute())scrollForRoute(routeBare(r),true);else navTo(r)})}
   render();
 }
