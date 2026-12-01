@@ -89,6 +89,13 @@ def page(p, base):
     out = (tpl.replace('<!--META-->', meta(p)).replace('<!--CONTENT-->', p['html']).replace('<!--FOOT-->', footer())
            .replace('VOLICON', ''))
     out = fix_links(out, base)
+    if base is not None and GA_ID:   # balise Google (mode consentement) dans <head>
+        tag = (f'<script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>'
+               "<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}"
+               "gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',"
+               "analytics_storage:(function(){try{return localStorage.getItem('pl:consent')==='\"yes\"'?'granted':'denied'}catch(e){return 'denied'}})()});"
+               f"gtag('js',new Date());gtag('config','{GA_ID}');</script>")
+        assets_css = tag + assets_css
     return out.replace('<!--CSS-->', assets_css).replace('<!--JS-->', assets_js)
 
 
