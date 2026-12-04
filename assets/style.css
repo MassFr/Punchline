@@ -578,3 +578,8 @@ html.cc-out .cur-dot,html.cc-out .cur-ring{opacity:0}
 .consent p{flex:1 1 240px;margin:0}.consent div{display:flex;gap:8px}
 .site-foot .tag button{background:none;border:0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer;padding:0}
 @media(max-width:600px){.consent{bottom:calc(84px + env(safe-area-inset-bottom))}}
+/* options : pas de contour de survol tant que la souris n'a pas bougé (évite l'option « présélectionnée ») */
+.opts.fresh .opt:hover:not(:disabled){box-shadow:none;transform:none}
+@media(hover:none){.opt:hover:not(:disabled){box-shadow:none}}
+.timer.cut{animation:tcut .5s ease}
+@keyframes tcut{0%,100%{transform:scale(1)}30%{transform:scale(1.25);color:var(--coral)}}
