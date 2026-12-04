@@ -13,14 +13,34 @@ const lettersOf=s=>s.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
 function clickWait(root,sel){return new Promise(res=>{root.addEventListener('click',function h(e){const b=e.target.closest(sel);if(!b||b.disabled)return;root.removeEventListener('click',h);res(b)})})}
 
 const lyricLines=txt=>txt.split('\n').map(l=>l.trim()).filter(l=>l&&!/^[\[(].*[\])]$/.test(l)).filter(l=>{const w=l.split(/\s+/).length;return w>=4&&w<=16});
+/* leurres crédibles : même structure (premier mot de même nature), longueur proche, et qui riment
+   avec la bonne fin ; parfois la bonne fin avec seulement le dernier mot remplacé par un mot du morceau */
+const LY_FUNC=new Set('le la les l un une des de du d au aux a à en dans sur sous pour par avec sans chez vers que qu qui quoi dont où ou et mais donc car ni je j tu il elle on nous vous ils elles me m te t se s moi toi lui eux mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs ce c cet cette ces ça y ne n pas plus tout tous toute toutes comme si quand the a an my your i you we they it to of in on and'.split(' '));
+const lyKey=w=>{w=norm(w).replace(/[^a-z]/g,'');w=w.replace(/(e?s|x)$/,'');if(w.length>3)w=w.replace(/e$/,'');
+  return w.replace(/(r)[dt]$/,'$1').replace(/rr$/,'r').replace(/eau|au/g,'o').replace(/ai|ei/g,'e').replace(/(er|ez|et)$/,'e').replace(/[td]$/,'')};
+const lyLast=x=>lyKey(norm(x).split(' ').pop()||'');
+const lySuf=(a,b)=>{let n=0;while(n<a.length&&n<b.length&&a[a.length-1-n]===b[b.length-1-n])n++;return n};
+const lyKind=w=>{w=norm(w).split(' ')[0]||'';return LY_FUNC.has(w)?w:'*'};
+function lyricDecoys(end,L,i,k){
+  const ce=norm(end),cl=lyLast(end),ck=lyKind(end),len=end.length,cands=new Map();
+  const add=(txt,sc)=>{const n=norm(txt);if(!n||n===ce||!/[a-z]/.test(n))return;if(!cands.has(n)||cands.get(n).sc<sc)cands.set(n,{txt,sc})};
+  /* fins d'autres lignes du morceau */
+  L.forEach((l,j)=>{if(j===i)return;const w=l.split(/\s+/);if(w.length<k+1)return;const e=w.slice(-k).join(' ');
+    add(e,3*Math.min(3,lySuf(lyLast(e),cl))+(lyKind(e)===ck?4:0)+Math.max(0,2-Math.abs(e.length-len)/6)+Math.random()*1.5)});
+  /* la bonne fin, dernier mot remplacé par un mot du morceau qui rime */
+  const words=[...new Set(L.join(' ').split(/\s+/).map(x=>x.replace(/[^\p{L}\p{N}'’-]/gu,'')).filter(x=>x.length>=3))];
+  const ew=end.split(/\s+/),lastRaw=ew[ew.length-1];
+  for(const w of words){if(/['’]/.test(w))continue;const n=lyKey(w);if(n===cl||ew.some(x=>lyKey(x)===n))continue;const r=lySuf(n,cl);if(r<2||Math.abs(w.length-lastRaw.length)>4)continue;
+    add([...ew.slice(0,-1),w].join(' '),3*Math.min(3,r)+3+Math.random()*1.5)}
+  const all=[...cands.values()].sort((a,b)=>b.sc-a.sc);const out=[];let swaps=0;
+  for(const c of all){if(out.length===3)break;const sw=norm(c.txt).split(' ').slice(0,-1).join(' ')===ce.split(' ').slice(0,-1).join(' ');
+    if(sw&&swaps>=2)continue;if(sw)swaps++;out.push(c.txt)}
+  return out.length===3?out:null}
 function lyricQuestion(txt){const L=lyricLines(txt);if(L.length<8)return null;
   const cnt={};L.forEach(l=>{const k=norm(l);cnt[k]=(cnt[k]||0)+1});
   const ok=L.map((l,i)=>i).filter(i=>i>0&&L[i].split(/\s+/).length>=5);
-  const chorus=shuffle(ok.filter(i=>cnt[norm(L[i])]>=2)),rest=shuffle(ok.filter(i=>cnt[norm(L[i])]<2));
-  for(const i of shuffle([...chorus,...rest])){const words=L[i].split(/\s+/);const k=words.length>=9?3:2;const end=words.slice(-k).join(' ');const head=words.slice(0,-k).join(' ');
-    const seen=new Set([norm(end)]);const wrong=[];
-    for(const j of shuffle(L.map((_,x)=>x))){if(j===i)continue;const w=L[j].split(/\s+/);if(w.length<k+2)continue;const e=w.slice(-k).join(' ');if(!norm(e)||seen.has(norm(e)))continue;seen.add(norm(e));wrong.push(e);if(wrong.length===3)break}
-    if(wrong.length===3)return{prev:L[i-1],head,end,wrong,chorus:cnt[norm(L[i])]>=2}}
+  for(const i of shuffle(ok)){const words=L[i].split(/\s+/);const k=words.length>=9?3:2;const end=words.slice(-k).join(' ');const head=words.slice(0,-k).join(' ');
+    const wrong=lyricDecoys(end,L,i,k);if(wrong)return{prev:L[i-1],head,end,wrong,chorus:cnt[norm(L[i])]>=2}}
   return null}
 
 /* sélecteur : artistes puis albums (facultatif), avec suggestions */
@@ -230,7 +250,7 @@ const GAMES=[
 /* ---- 7. Lettres dans le désordre ---- */
 {id:'lettres',pick:true,title:'Lettres en vrac',icon:'lettres',col:'#c6f432',rounds:10,
  desc:'Les lettres d’un nom d’artiste sont mélangées. Remets-les dans l’ordre.',
- long:'Un nom d’artiste (rap, variété, rock ou chanson), lettres mélangées. Clique les lettres ou tape au clavier. 30 secondes par nom ; un indice coûte 15 points.',
+ long:'Un nom d’artiste (rap, variété, rock ou chanson), lettres mélangées. Clique les lettres ou tape au clavier. 30 secondes par nom ; chaque indice révèle une lettre et coûte du temps, d’autant plus que le nom est court.',
  async run(sh,ctx){const {tok,replay}=ctx;
   let names=(ctx.artists&&ctx.artists.length?shuffle(ctx.artists.filter(n=>/[a-z]/i.test(n))):shuffle(cleanNames())).slice(0,10);const titleOf={};
   if(ctx.artists&&ctx.artists.length&&names.length<10){
@@ -241,9 +261,9 @@ const GAMES=[
   if(!names.length)throw new Error('empty');sh.setRounds&&sh.setRounds(names.length);const lines=[];
   for(let i=0;i<names.length;i++){if(!isLive(tok))return;sh.round(i+1);const name=names[i],chars=[...lettersOf(name)];
     const target=chars.filter(c=>/[A-Z]/.test(c));let tiles=shuffle(target);for(let g=0;g<6&&tiles.join('')===target.join('');g++)tiles=shuffle(target);
-    let fill=[],hints=0;
+    const hcost=Math.max(2,Math.ceil(30/target.length));let fill=[],hints=0;
     sh.stage.innerHTML=`<div class="center"><div class="q-title">${titleOf[name]?'Quel est ce titre ?':'Qui se cache là-dedans ?'}</div><p class="q-sub">${titleOf[name]?'Un son de '+esc(titleOf[name])+' · ':''}${target.length} lettres</p><div class="slots"></div><div class="tiles" style="margin-top:28px"></div>
-      <div class="cta" style="justify-content:center;margin-top:26px"><button class="btn sm ghost" id="hint">Indice (−15)</button><button class="btn sm ghost" id="skip">Passer</button></div><div class="rv" style="max-width:520px;margin:0 auto"></div></div>`;
+      <div class="cta" style="justify-content:center;margin-top:26px"><button class="btn sm ghost" id="hint">Indice (−${hcost} s)</button><button class="btn sm ghost" id="skip">Passer</button></div><div class="rv" style="max-width:520px;margin:0 auto"></div></div>`;
     const sEl=$('.slots',sh.stage),tEl=$('.tiles',sh.stage);
     const paint=()=>{let k=0;sEl.innerHTML=chars.map(c=>{if(!/[A-Z]/.test(c))return`<span class="slot fixed">${c===' '?'':esc(c)}</span>`;const f=fill[k];const h=`<button class="slot ${f!=null?'fill':''}" data-s="${k}" ${k<hints?'disabled':''}>${f!=null?tiles[f]:''}</button>`;k++;return h}).join('');
       tEl.innerHTML=tiles.map((c,j)=>`<button class="tile ${fill.includes(j)?'used':''}" data-t="${j}">${c}</button>`).join('')};
@@ -253,7 +273,7 @@ const GAMES=[
       const add=j=>{if(done||fill.includes(j))return;const slot=fill.findIndex(x=>x==null);if(slot>=0)fill[slot]=j;else fill.push(j);paint();check()};
       sh.stage.onclick=e=>{if(done)return;const t=e.target.closest('.tile'),s=e.target.closest('.slot[data-s]');
         if(t)add(+t.dataset.t);else if(s&&!s.disabled){const k=+s.dataset.s;if(fill[k]!=null){fill[k]=undefined;while(fill.length&&fill[fill.length-1]==null)fill.pop();paint()}}};
-      $('#hint',sh.stage).onclick=e=>{e.stopPropagation();if(done||hints>=target.length-1)return;hints++;fill=[];const used=new Set();
+      $('#hint',sh.stage).onclick=e=>{e.stopPropagation();if(done||hints>=target.length-1)return;if(sh.timer.left()<=hcost){toast('Plus assez de temps pour un indice');return}hints++;sh.timer.cut(hcost);fill=[];const used=new Set();
         for(let k=0;k<hints;k++){const j=tiles.findIndex((c,x)=>c===target[k]&&!used.has(x));used.add(j);fill.push(j)}paint()};
       $('#skip',sh.stage).onclick=e=>{e.stopPropagation();if(!done){done=true;sh.timer.stop();res({ok:false,rem:0})}};
       const kd=e=>{if(done)return;const k=e.key.toUpperCase();if(e.key==='Backspace'){let x=fill.length-1;while(x>=hints&&fill[x]==null)x--;if(x>=hints){fill[x]=undefined;while(fill.length&&fill[fill.length-1]==null)fill.pop();paint()}}
@@ -263,7 +283,7 @@ const GAMES=[
       const p=res;res=v=>{document.removeEventListener('keydown',kd);p(v)}});
     sh.stage.onclick=null;$$('button',sh.stage).forEach(b=>b.disabled=true);
     if(res.ok)sEl.classList.add('win');else{fill=target.map((c,k)=>k);tiles=[...target];paint();$$('.slot',sEl).forEach(s=>s.disabled=true)}
-    const pts=res.ok?Math.max(5,ptsOf(true,res.rem)-hints*15):0;sh.add(pts);const rv=$('.rv',sh.stage);rv.innerHTML=fb(pts,'Trouvé !','C’était '+name);
+    const pts=res.ok?Math.max(5,ptsOf(true,res.rem)):0;sh.add(pts);const rv=$('.rv',sh.stage);rv.innerHTML=fb(pts,'Trouvé !','C’était '+name);
     lines.push(line(null,name,hints?hints+' indice(s)':'',pts));await nextBtn(rv,2600)}
   if(isLive(tok))showResults(sh,{id:'lettres',score:sh.score,max:names.length*100,lines,replay})}},
 

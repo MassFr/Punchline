@@ -303,6 +303,9 @@ function Shell({title,rounds,color}){
       const step=t=>{if(!this.on)return;const left=Math.max(0,this.dur-(t-this.t0));tf.style.strokeDashoffset=119.4*(1-left/this.dur);
         const s=Math.ceil(left/1000);if(s!==last){last=s;tN.textContent=s;tW.classList.toggle('low',s<=3)}
         if(left<=0){this.on=false;cb&&cb();return}this.raf=requestAnimationFrame(step)};this.raf=requestAnimationFrame(step)},
+    cut(sec){if(!this.on)return 0;const left=this.dur-(performance.now()-this.t0);const s=Math.min(sec,Math.max(0,left/1000));this.t0-=s*1000;
+      tW.classList.remove('cut');void tW.offsetWidth;tW.classList.add('cut');return s},
+    left(){return this.on?Math.max(0,(this.dur-(performance.now()-this.t0))/1000):0},
     stop(){const was=this.on;this.on=false;cancelAnimationFrame(this.raf);tW.classList.remove('low');return was?Math.max(0,(this.dur-(performance.now()-this.t0))/this.dur):0},
     hide(){this.stop();tW.hidden=true}};
   onCleanup(()=>{timer.stop();cancelAnimationFrame(cRaf)});
@@ -325,9 +328,11 @@ function nextBtn(box,ms=2800,label='Suivant'){return new Promise(res=>{const b=e
 
 /* question à choix multiples, renvoie {ok, rem, i} */
 function askChoices(sh,box,opts,sec){return new Promise(res=>{
-  box.innerHTML=`<div class="opts">${opts.map((o,i)=>`<button class="opt" data-i="${i}" style="--d:${i*55}ms"><kbd>${i+1}</kbd><span>${esc(o.label)}${o.sub?`<small>${esc(o.sub)}</small>`:''}</span></button>`).join('')}</div>`;
+  box.innerHTML=`<div class="opts fresh">${opts.map((o,i)=>`<button class="opt" data-i="${i}" style="--d:${i*55}ms"><kbd>${i+1}</kbd><span>${esc(o.label)}${o.sub?`<small>${esc(o.sub)}</small>`:''}</span></button>`).join('')}</div>`;
   let done=false;const fin=i=>{if(done)return;done=true;const rem=sh.timer.stop();const ok=i>=0&&!!opts[i].correct;
     $$('.opt',box).forEach((b,j)=>{b.disabled=true;if(opts[j].correct)b.classList.add('good');else if(j===i)b.classList.add('bad')});document.removeEventListener('keydown',kd);res({ok,rem,i})};
+  /* pas de survol hérité de la question précédente : le contour n'apparaît qu'après un vrai mouvement de souris */
+  const fr=$('.opts',box);let mv=0;fr.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&++mv>2)fr.classList.remove('fresh')});
   box.onclick=e=>{const b=e.target.closest('.opt');if(b)fin(+b.dataset.i)};
   const kd=e=>{const k=+e.key;if(k>=1&&k<=opts.length&&e.target.tagName!=='INPUT')fin(k-1)};document.addEventListener('keydown',kd);
   onCleanup(()=>document.removeEventListener('keydown',kd));if(sec)sh.timer.start(sec,()=>fin(-1))})}
