@@ -470,7 +470,7 @@ function scrollForRoute(h,smooth){const b=smooth?'smooth':'instant';
 async function render(){
   const tok=++navTok;cleanups.splice(0).forEach(f=>{try{f()}catch{}});Player.stop(150);
   const full=curRoute(),h=routeBare(full);const app=$('#app');
-  app.classList.add('leave');await sleep(160);if(!isLive(tok))return;
+  if(render.done){app.classList.add('leave');await sleep(160);if(!isLive(tok))return}render.done=true;
   $$('.nav a').forEach(a=>a.classList.toggle('on',(a.dataset.r==='home'&&!h)||(h&&h.startsWith(a.dataset.r))));
   let v;
   try{setMeta(h);
@@ -663,7 +663,10 @@ function Home(){
 /* ============ MUR DE POCHETTES (accueil) ============ */
 const WALL_COLS=['#ff5a36','#f4f1ff','#ffb000','#2fe39b','#4dd2ff','#b388ff','#ff3d7f','#c6f432'];
 const wallAlbums=()=>['albums-cultes','albums-rock','albums-chanson'].flatMap(id=>TIER_PRESETS.find(p=>p.id===id).items);
-function coverWall(){const al=shuffle(wallAlbums()).slice(0,18);const cols=[al.slice(0,6),al.slice(6,12),al.slice(12,18)];
+/* 1er affichage : les 18 pochettes choisies à la génération du site (déjà préchargées dans <head>) */
+function coverWall(){const all=wallAlbums();let al=null;
+  if(window.PL_WALL){const pick=window.PL_WALL.map(n=>all.find(x=>x[0]===n)).filter(Boolean);window.PL_WALL=null;if(pick.length===18)al=pick}
+  al=al||shuffle(all).slice(0,18);const cols=[al.slice(0,6),al.slice(6,12),al.slice(12,18)];
   const tile=([n,a,p],i)=>`<div class="tile-c" style="--tc:${WALL_COLS[(n.length+i)%WALL_COLS.length]}"><span>${esc(n)}<small>${esc(a)}</small></span>${p?`<img src="${esc(ART(p,300))}" alt="${esc(n+' — '+a)}" decoding="async" width="300" height="300">`:''}</div>`;
   return `<div class="wall" aria-hidden="true"><div class="wall-in">${cols.map(c=>`<div class="col">${[...c,...c].map(tile).join('')}</div>`).join('')}</div></div>`}
 /* mur : un cran toutes les 2,8 s, rien ne bouge entre deux (pas de redessin continu) */
