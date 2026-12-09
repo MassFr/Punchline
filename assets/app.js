@@ -984,13 +984,22 @@ const GAMES=[
 /* ---- 4. Vraie ou fausse ---- */
 {id:'vraie',pick:true,title:'Vraie ou fausse ?',icon:'vraie',col:'#2fe39b',rounds:10,
  desc:'Deux pochettes, une seule est authentique. Repère la retouchée.',
- long:'Deux versions de la même pochette : l’une est la vraie, l’autre a été retouchée (miroir, couleurs, recadrage…). Les retouches deviennent subtiles au fil des manches.',
+ long:'Deux versions de la même pochette : l’une est la vraie, l’autre a été légèrement retouchée (couleurs, lumière, cadrage…). Il faut connaître la vraie : les retouches deviennent de plus en plus discrètes.',
  async run(sh,ctx){const {tok,replay}=ctx;
   sh.stage.innerHTML=loader();const al=mains(await albumsFor(12,ctx,sh,10));if(!isLive(tok))return;const R=Math.min(10,al.length);sh.setRounds(R);const lines=[];
-  const fake=r=>{const h=(a,b)=>a+rand(b-a);
-    if(r<3)return pick([{n:'miroir + couleurs',t:'scaleX(-1)',f:`hue-rotate(${h(140,220)}deg)`},{n:'négatif',f:'invert(1)'},{n:'noir et blanc + miroir',t:'scaleX(-1)',f:'grayscale(1)'}]);
-    if(r<7)return pick([{n:'couleurs',f:`hue-rotate(${h(60,120)}deg)`},{n:'miroir + zoom',t:'scaleX(-1) scale(1.2)'},{n:'saturation',f:'saturate(2.6) contrast(1.2)'},{n:'miroir',t:'scaleX(-1)'}]);
-    return pick([{n:'miroir',t:'scaleX(-1)'},{n:'légère teinte',f:`hue-rotate(${h(22,38)}deg)`},{n:'recadrage',t:'scale(1.18)'},{n:'tête en bas',t:'rotate(180deg)'}])};
+  /* retouches crédibles dans les deux sens (plus clair OU plus sombre, plus OU moins saturé…) : aucune ne « fait fausse » d'elle-même,
+     il faut connaître la vraie. Plus discrètes au fil des manches. Pas de miroir ni de négatif, trop faciles à repérer. */
+  const fake=r=>{const lv=r<3?1:r<6?.65:.4,h=(a,b)=>a+rand(b-a),sg=()=>Math.random()<.5?-1:1,f2=x=>x.toFixed(2);
+    const all=[
+      ()=>({n:'teinte décalée',f:`hue-rotate(${Math.round(sg()*h(18,34)*lv)}deg)`}),
+      ()=>{const k=1+sg()*h(.22,.38)*lv;return{n:k>1?'couleurs plus vives':'couleurs ternies',f:`saturate(${f2(k)})`}},
+      ()=>{const k=1+sg()*h(.14,.22)*lv;return{n:k>1?'plus claire':'plus sombre',f:`brightness(${f2(k)})`}},
+      ()=>({n:'tons réchauffés',f:`sepia(${f2(h(.28,.42)*lv)}) saturate(1.1)`}),
+      ()=>({n:'contraste',f:`contrast(${f2(1+sg()*h(.18,.28)*lv)})`}),
+      ()=>{const z=1+h(.09,.16)*lv,x=Math.round(sg()*h(2,5)*lv),y=Math.round(sg()*h(2,5)*lv);return{n:'recadrée',t:`scale(${f2(z)}) translate(${x}%,${y}%)`}},
+      ()=>({n:'légèrement tournée',t:`rotate(${f2(sg()*h(2.5,4)*lv)}deg) scale(${f2(1.08)})`})];
+    const a=pick(all)();if(r<3&&Math.random()<.5){const b=pick(all.filter(x=>x!==a))();return{n:a.n+' + '+b.n,t:[a.t,b.t].filter(Boolean).join(' ')||undefined,f:[a.f,b.f].filter(Boolean).join(' ')||undefined}}
+    return a};
   for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const a=al[i],fk=fake(i),realLeft=Math.random()<.5;
     const card=real=>`<button data-real="${real?1:0}" aria-label="Pochette ${real===realLeft?'gauche':'droite'}"><img src="${esc(a.art)}" alt="" style="${real?'':`transform:${fk.t||'none'};filter:${fk.f||'none'}`}"></button>`;
     sh.stage.innerHTML=`<div class="center"><div class="q-title">Quelle est la vraie pochette ?</div><p class="q-sub">« ${esc(a.name)} » — ${esc(a.artist)}</p>
