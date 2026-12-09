@@ -166,15 +166,19 @@ const GAMES=[
  long:'Deux pochettes sont superposées en transparence. Sélectionne les deux albums qui se cachent dedans parmi six propositions.',
  async run(sh,ctx){const {tok,replay}=ctx;
   sh.stage.innerHTML=loader();const all=await albumsFor(18,ctx,sh,16);if(!isLive(tok))return;const al=mains(all);if(al.length<2)throw new Error('empty');const R=Math.min(8,Math.floor(al.length/2));sh.setRounds(R);const lines=[];
-  for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const A=al[2*i],B=al[2*i+1];
+  /* pochettes préchargées : la manche ne démarre qu'une fois les deux images prêtes, la suivante charge pendant ce temps */
+  const pre=k=>k<R?Promise.all([loadImg(al[2*k].art),loadImg(al[2*k+1].art)]):null;pre(0);pre(1);
+  for(let i=0;i<R;i++){if(!isLive(tok))return;const A=al[2*i],B=al[2*i+1];
+    const [ia,ib]=await pre(i);if(!isLive(tok))return;pre(i+1);pre(i+2);sh.round(i+1);
+    const srcA=ia?ia.src:A.art,srcB=ib?ib.src:B.art;
     const others=shuffle(all.filter(x=>x!==A&&x!==B)).slice(0,4);const opts=shuffle([A,B,...others]);
-    sh.stage.innerHTML=`<div class="q"><div class="q-visual mix"><img class="a" src="${esc(A.art)}" alt=""><img class="b" src="${esc(B.art)}" alt=""></div>
+    sh.stage.innerHTML=`<div class="q"><div class="q-visual mix"><img class="a" src="${esc(srcA)}" alt=""><img class="b" src="${esc(srcB)}" alt=""></div>
       <div><div class="q-title">Quels albums sont mélangés ?</div><p class="q-sub">Choisis-en deux.</p><div class="opts two">${opts.map((o,j)=>`<button class="opt" data-i="${j}" style="--d:${j*45}ms"><span>${esc(o.name)}<small>${esc(o.artist)}</small></span></button>`).join('')}</div><div class="rv"></div></div></div>`;
     const box=$('.opts',sh.stage);const picks=new Set();
     const rem=await new Promise(res=>{let done=false;const fin=()=>{if(done)return;done=true;res(sh.timer.stop())};
-      box.onclick=e=>{const b=e.target.closest('.opt');if(!b||done)return;const j=+b.dataset.i;picks.has(j)?picks.delete(j):picks.add(j);b.classList.toggle('pick');if(picks.size===2)fin()};
+      box.onclick=e=>{const b=e.target.closest('.opt');if(!b||done)return;const j=+b.dataset.i;picks.has(j)?picks.delete(j):picks.add(j);b.classList.toggle('sel');if(picks.size===2)fin()};
       sh.timer.start(25,fin)});
-    let good=0;$$('.opt',box).forEach((b,j)=>{b.disabled=true;b.classList.remove('pick');const isOk=opts[j]===A||opts[j]===B;if(isOk)b.classList.add('good');else if(picks.has(j))b.classList.add('bad');if(isOk&&picks.has(j))good++});
+    let good=0;$$('.opt',box).forEach((b,j)=>{b.disabled=true;b.classList.remove('sel');const isOk=opts[j]===A||opts[j]===B;if(isOk)b.classList.add('good');else if(picks.has(j))b.classList.add('bad');if(isOk&&picks.has(j))good++});
     $('.mix .b',sh.stage).style.cssText='animation:none;opacity:0;transition:opacity .8s';
     const pts=good*40+(good===2?Math.round(20*rem):0);sh.add(pts);const rv=$('.rv',sh.stage);
     rv.innerHTML=`<div class="feedback ${pts?'ok':'ko'}">${good===2?pick(['Les deux !','Doublé !','Carton plein']):good?pick(['Un sur deux','À moitié','Presque…']):say('ko')}${pts?' +'+pts:''}</div>`;
