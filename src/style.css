@@ -590,3 +590,6 @@ html.cc-out .cur-dot,html.cc-out .cur-ring{opacity:0}
 @media(hover:none){.opt:hover:not(:disabled){box-shadow:none}}
 .timer.cut{animation:tcut .5s ease}
 @keyframes tcut{0%,100%{transform:scale(1)}30%{transform:scale(1.25);color:var(--coral)}}
+.vf canvas{display:block;width:100%;height:100%}
+.vf-zone{position:absolute;border-radius:50%;box-shadow:0 0 0 3px var(--ko),0 0 0 9999px #0c0f3a55;pointer-events:none;animation:pop .45s var(--spring) both}
+.vf-zone.band{border-radius:6px}

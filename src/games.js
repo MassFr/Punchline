@@ -188,29 +188,47 @@ const GAMES=[
 /* ---- 4. Vraie ou fausse ---- */
 {id:'vraie',pick:true,title:'Vraie ou fausse ?',icon:'vraie',col:'#2fe39b',rounds:10,
  desc:'Deux pochettes, une seule est authentique. Repère la retouchée.',
- long:'Deux versions de la même pochette : l’une est la vraie, l’autre a été légèrement retouchée (couleurs, lumière, cadrage…). Il faut connaître la vraie : les retouches deviennent de plus en plus discrètes.',
+ long:'Deux versions de la même pochette : l’une est la vraie, l’autre a une zone retouchée (détail effacé, recoloré, dupliqué, agrandi…). Il faut connaître la vraie : la zone retouchée rétrécit au fil des manches.',
  async run(sh,ctx){const {tok,replay}=ctx;
   sh.stage.innerHTML=loader();const al=mains(await albumsFor(12,ctx,sh,10));if(!isLive(tok))return;const R=Math.min(10,al.length);sh.setRounds(R);const lines=[];
-  /* retouches crédibles dans les deux sens (plus clair OU plus sombre, plus OU moins saturé…) : aucune ne « fait fausse » d'elle-même,
-     il faut connaître la vraie. Plus discrètes au fil des manches. Pas de miroir ni de négatif, trop faciles à repérer. */
-  const fake=r=>{const lv=r<3?1:r<6?.65:.4,h=(a,b)=>a+rand(b-a),sg=()=>Math.random()<.5?-1:1,f2=x=>x.toFixed(2);
-    const all=[
-      ()=>({n:'teinte décalée',f:`hue-rotate(${Math.round(sg()*h(18,34)*lv)}deg)`}),
-      ()=>{const k=1+sg()*h(.22,.38)*lv;return{n:k>1?'couleurs plus vives':'couleurs ternies',f:`saturate(${f2(k)})`}},
-      ()=>{const k=1+sg()*h(.14,.22)*lv;return{n:k>1?'plus claire':'plus sombre',f:`brightness(${f2(k)})`}},
-      ()=>({n:'tons réchauffés',f:`sepia(${f2(h(.28,.42)*lv)}) saturate(1.1)`}),
-      ()=>({n:'contraste',f:`contrast(${f2(1+sg()*h(.18,.28)*lv)})`}),
-      ()=>{const z=1+h(.09,.16)*lv,x=Math.round(sg()*h(2,5)*lv),y=Math.round(sg()*h(2,5)*lv);return{n:'recadrée',t:`scale(${f2(z)}) translate(${x}%,${y}%)`}},
-      ()=>({n:'légèrement tournée',t:`rotate(${f2(sg()*h(2.5,4)*lv)}deg) scale(${f2(1.08)})`})];
-    const a=pick(all)();if(r<3&&Math.random()<.5){const b=pick(all.filter(x=>x!==a))();return{n:a.n+' + '+b.n,t:[a.t,b.t].filter(Boolean).join(' ')||undefined,f:[a.f,b.f].filter(Boolean).join(' ')||undefined}}
-    return a};
-  for(let i=0;i<R;i++){if(!isLive(tok))return;sh.round(i+1);const a=al[i],fk=fake(i),realLeft=Math.random()<.5;
-    const card=real=>`<button data-real="${real?1:0}" aria-label="Pochette ${real===realLeft?'gauche':'droite'}"><img src="${esc(a.art)}" alt="" style="${real?'':`transform:${fk.t||'none'};filter:${fk.f||'none'}`}"></button>`;
+  /* fausses pochettes : la vraie image, retouchée sur UNE zone (comme une variante de pochette).
+     Tout est dessiné dans un canvas (l'image n'a pas besoin d'être lue, aucune contrainte CORS). */
+  const S=600,rnd=(a,b)=>a+Math.random()*(b-a);
+  const feather=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');draw(x);
+    x.globalCompositeOperation='destination-in';const g=x.createRadialGradient(w/2,h/2,Math.min(w,h)*.28,w/2,h/2,Math.max(w,h)*.52);
+    g.addColorStop(0,'#000');g.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h);return c};
+  const EDITS=[
+    /* une zone change de couleur */
+    {n:'une zone recolorée',go(x,img,z){const c=feather(z.w,z.h,y=>{y.drawImage(img,z.x,z.y,z.w,z.h,0,0,z.w,z.h);y.globalCompositeOperation='color';
+      y.fillStyle=`hsl(${Math.round(rnd(0,360))} ${Math.round(rnd(55,85))}% 50%)`;y.globalAlpha=rnd(.55,.8);y.fillRect(0,0,z.w,z.h)});x.drawImage(c,z.x,z.y)}},
+    /* un détail effacé : recouvert par un morceau voisin du décor */
+    {n:'un détail effacé',go(x,img,z){const dx=(z.x>S/2?-1:1)*z.w*rnd(.9,1.2),dy=rnd(-.2,.2)*z.h;
+      const c=feather(z.w,z.h,y=>y.drawImage(img,z.x+dx,z.y+dy,z.w,z.h,0,0,z.w,z.h));x.drawImage(c,z.x,z.y)}},
+    /* un détail dupliqué ailleurs */
+    {n:'un détail dupliqué',go(x,img,z){const tx=Math.min(S-z.w,Math.max(0,z.x+(z.x>S/2?-1:1)*z.w*rnd(1,1.6))),ty=Math.min(S-z.h,Math.max(0,z.y+rnd(-.3,.3)*z.h));
+      const c=feather(z.w,z.h,y=>y.drawImage(img,z.x,z.y,z.w,z.h,0,0,z.w,z.h));x.drawImage(c,tx,ty);z.x=tx;z.y=ty}},
+    /* un détail agrandi sur place */
+    {n:'un détail agrandi',go(x,img,z){const k=rnd(1.18,1.32),sw=z.w/k,sh2=z.h/k;
+      const c=feather(z.w,z.h,y=>y.drawImage(img,z.x+(z.w-sw)/2,z.y+(z.h-sh2)/2,sw,sh2,0,0,z.w,z.h));x.drawImage(c,z.x,z.y)}},
+    /* une bande décalée */
+    {n:'une bande décalée',go(x,img,z){const h=z.h*.45,y0=z.y+z.h*.3,off=(Math.random()<.5?-1:1)*rnd(.06,.11)*S;
+      x.save();x.beginPath();x.rect(0,y0,S,h);x.clip();x.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,off,0,S,S);x.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,off-Math.sign(off)*S,0,S,S);x.restore();
+      z.x=0;z.w=S;z.y=y0;z.h=h;z.band=1}},
+    /* une moitié de la zone retournée */
+    {n:'une zone retournée',go(x,img,z){const c=feather(z.w,z.h,y=>{y.translate(z.w,0);y.scale(-1,1);y.drawImage(img,z.x,z.y,z.w,z.h,0,0,z.w,z.h)});x.drawImage(c,z.x,z.y)}}];
+  const makeFake=(img,r)=>{const sz=S*(r<3?rnd(.34,.46):r<6?rnd(.26,.36):rnd(.2,.28));
+    const z={w:sz,h:sz,x:rnd(.04,.96)*(S-sz),y:rnd(.04,.96)*(S-sz)};const e=pick(EDITS);
+    return{n:e.n,draw(cv){const x=cv.getContext('2d');x.drawImage(img,0,0,img.naturalWidth,img.naturalHeight,0,0,S,S);e.go(x,img,z)},z}};
+  const pre=k=>k<R?loadImg(al[k].art):null;pre(0);pre(1);
+  for(let i=0;i<R;i++){if(!isLive(tok))return;const a=al[i];const img=await pre(i);if(!isLive(tok))return;pre(i+2);
+    if(!img||!img.naturalWidth)continue;sh.round(i+1);const fk=makeFake(img,i),realLeft=Math.random()<.5;
+    const card=real=>`<button data-real="${real?1:0}" aria-label="Pochette ${real===realLeft?'gauche':'droite'}"><canvas width="${S}" height="${S}"></canvas></button>`;
     sh.stage.innerHTML=`<div class="center"><div class="q-title">Quelle est la vraie pochette ?</div><p class="q-sub">« ${esc(a.name)} » — ${esc(a.artist)}</p>
       <div class="vf">${realLeft?card(true)+card(false):card(false)+card(true)}</div><div class="rv" style="max-width:560px;margin:0 auto"></div></div>`;
-    const vf=$('.vf',sh.stage);
-    const res=await new Promise(res=>{let done=false;const fin=b=>{if(done)return;done=true;res({b,rem:sh.timer.stop()})};vf.onclick=e=>{const b=e.target.closest('button');if(b)fin(b)};sh.timer.start(12,()=>fin(null))});
+    const vf=$('.vf',sh.stage);$$('button',vf).forEach(b=>{const cv=$('canvas',b);if(b.dataset.real==='1')cv.getContext('2d').drawImage(img,0,0,img.naturalWidth,img.naturalHeight,0,0,S,S);else fk.draw(cv)});
+    const res=await new Promise(res=>{let done=false;const fin=b=>{if(done)return;done=true;res({b,rem:sh.timer.stop()})};vf.onclick=e=>{const b=e.target.closest('button');if(b)fin(b)};sh.timer.start(15,()=>fin(null))});
     const ok=res.b&&res.b.dataset.real==='1';$$('button',vf).forEach(b=>{b.disabled=true;const real=b.dataset.real==='1';b.classList.add(real?'good':(b===res.b?'bad':'x'));
+      if(!real){const z=fk.z;b.insertAdjacentHTML('beforeend',`<span class="vf-zone${z.band?' band':''}" style="left:${z.x/S*100}%;top:${z.y/S*100}%;width:${z.w/S*100}%;height:${z.h/S*100}%"></span>`)}
       b.insertAdjacentHTML('beforeend',`<span class="lab">${real?'Vraie':'Fausse · '+esc(fk.n)}</span>`)});
     const pts=ptsOf(ok,res.rem);sh.add(pts);const rv=$('.rv',sh.stage);rv.innerHTML=fb(pts,pick(['L’œil !','Bien vu !','Rien ne t’échappe','Aucun piège pour toi']));lines.push(line(a.art,a.name,'Retouche : '+fk.n,pts));await nextBtn(rv)}
   if(isLive(tok))showResults(sh,{id:'vraie',score:sh.score,max:R*100,lines,replay})}},
