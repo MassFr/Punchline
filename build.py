@@ -11,6 +11,7 @@ SRC = ROOT / 'src'
 DIST = ROOT / 'dist'
 JS_FILES = ['data.js', 'routes.js', 'core.js', 'views.js', 'games.js', 'tier.js', 'main.js']
 GA_ID = 'G-PZVXJFFPZB'   # identifiant de mesure Google Analytics (G-XXXXXXX), vide = pas d'Analytics
+FONTS = ['unbounded-latin-600-normal.woff2', 'unbounded-latin-800-normal.woff2', 'archivo-latin-400-normal.woff2', 'archivo-latin-500-normal.woff2', 'archivo-latin-600-normal.woff2', 'archivo-latin-700-normal.woff2']
 STATIC = ['og.png', 'icon.png', 'favicon.png', 'favicon.ico', 'google8125030e0dc8c065.html']   # copiés depuis ROOT/static
 
 tpl = (SRC / 'index.html').read_text()
@@ -36,7 +37,7 @@ def fix_links(s, base):
 
 
 def footer():
-    col = lambda title, items: f'<div><h4>{title}</h4><ul>' + ''.join(f'<li><a href="@@{r}@@">{esc(t)}</a></li>' for r, t in items) + '</ul></div>'
+    col = lambda title, items: f'<div><h2 class="fh">{title}</h2><ul>' + ''.join(f'<li><a href="@@{r}@@">{esc(t)}</a></li>' for r, t in items) + '</ul></div>'
     return ('<footer class="site-foot"><div class="wrap"><div class="cols">'
             + col('Le site', [('', 'Accueil'), ('blindtest', 'Blindtest'), ('jeux', 'Mini-jeux'), ('tierlist', 'Tierlist'), ('classements', 'Classements')])
             + col('Blindtests', foot['blind'] + [('bt-custom', 'Crée ton blindtest')])
@@ -93,13 +94,18 @@ def page(p, base):
     else:
         head_extra = '<link rel="preconnect" href="https://is1-ssl.mzstatic.com">'
     if base is None:
-        assets_css, assets_js = f'<style>{css}</style>', f'<script>{js}</script>'
+        gf = ('<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+              '<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">')
+        assets_css, assets_js = gf + '<style>' + re.sub(r"@font-face\{[^}]*\}\n", '', css) + '</style>', f'<script>{js}</script>'
     else:
-        assets_css = f'<link rel="stylesheet" href="{base}assets/style.css?v={ver}">'
-        assets_js = f'<script>window.PL_BASE={json.dumps(base)};window.PL_GA={json.dumps(GA_ID)}</script><script src="{base}assets/app.js?v={ver}"></script>'
+        assets_css = (f'<link rel="preload" as="font" type="font/woff2" href="{base}assets/fonts/unbounded-latin-800-normal.woff2" crossorigin>'
+                      f'<link rel="preload" as="font" type="font/woff2" href="{base}assets/fonts/archivo-latin-500-normal.woff2" crossorigin>'
+                      f'<link rel="stylesheet" href="{base}assets/style.css?v={ver}">')
+        assets_js = f'<script>window.PL_BASE={json.dumps(base)};window.PL_GA={json.dumps(GA_ID)}</script><script defer src="{base}assets/app.js?v={ver}"></script>'
     out = (tpl.replace('<!--META-->', meta(p)).replace('<!--CONTENT-->', p['html']).replace('<!--FOOT-->', footer())
            .replace('VOLICON', ''))
     out = fix_links(out, base)
+    out = out.replace('<!--FONTS-->', '')
     return out.replace('<!--CSS-->', head_extra + assets_css).replace('<!--JS-->', assets_js)
 
 
@@ -108,7 +114,10 @@ def site(dirname, base):
     shutil.rmtree(d, ignore_errors=True)
     (d / 'assets').mkdir(parents=True)
     (d / 'assets' / 'app.js').write_text(js)
-    (d / 'assets' / 'style.css').write_text(css)
+    (d / 'assets' / 'style.css').write_text(css.replace('FONTBASE', base + 'assets/fonts/'))
+    (d / 'assets' / 'fonts').mkdir()
+    for f in FONTS:
+        shutil.copy(ROOT / 'static' / 'fonts' / f, d / 'assets' / 'fonts' / f)
     for p in pages:
         f = d / p['path'] / 'index.html'
         f.parent.mkdir(parents=True, exist_ok=True)
