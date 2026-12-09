@@ -18,6 +18,8 @@ css = (SRC / 'style.css').read_text()
 js = '\n'.join((SRC / f).read_text() for f in JS_FILES)
 data = json.loads(subprocess.run(['node', str(ROOT / 'tools' / 'pages.js')], capture_output=True, text=True, check=True).stdout)
 pages, routes, foot, SITE = data['pages'], data['routes'], data['foot'], data['SITE_URL']
+import random
+WALL = random.sample(data['wall'], 18)   # pochettes du mur d'accueil, préchargées
 ver = hashlib.sha1((js + css).encode()).hexdigest()[:10]
 esc = lambda s: H.escape(s, quote=True)
 
@@ -81,6 +83,15 @@ def meta(p):
 
 def page(p, base):
     """base=None : fichier unique ; sinon chemin de base (ex. /Punchline/)."""
+    head_extra = ''
+    if p['route'] == '':   # accueil : les pochettes du mur se chargent en même temps que la page
+        cols = [WALL[0:6], WALL[6:12], WALL[12:18]]
+        first = [c[k] for k in range(3) for c in cols]
+        head_extra = ('<link rel="preconnect" href="https://is1-ssl.mzstatic.com">'
+                      + ''.join(f'<link rel="preload" as="image" href="{w["u"]}" fetchpriority="{"high" if i < 6 else "low"}">' for i, w in enumerate(first))
+                      + f'<script>window.PL_WALL={json.dumps([w["n"] for w in WALL], ensure_ascii=False)}</script>')
+    else:
+        head_extra = '<link rel="preconnect" href="https://is1-ssl.mzstatic.com">'
     if base is None:
         assets_css, assets_js = f'<style>{css}</style>', f'<script>{js}</script>'
     else:
@@ -89,7 +100,7 @@ def page(p, base):
     out = (tpl.replace('<!--META-->', meta(p)).replace('<!--CONTENT-->', p['html']).replace('<!--FOOT-->', footer())
            .replace('VOLICON', ''))
     out = fix_links(out, base)
-    return out.replace('<!--CSS-->', assets_css).replace('<!--JS-->', assets_js)
+    return out.replace('<!--CSS-->', head_extra + assets_css).replace('<!--JS-->', assets_js)
 
 
 def site(dirname, base):

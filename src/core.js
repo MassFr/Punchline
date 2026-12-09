@@ -271,7 +271,7 @@ function scrollForRoute(h,smooth){const b=smooth?'smooth':'instant';
 async function render(){
   const tok=++navTok;cleanups.splice(0).forEach(f=>{try{f()}catch{}});Player.stop(150);
   const full=curRoute(),h=routeBare(full);const app=$('#app');
-  app.classList.add('leave');await sleep(160);if(!isLive(tok))return;
+  if(render.done){app.classList.add('leave');await sleep(160);if(!isLive(tok))return}render.done=true;
   $$('.nav a').forEach(a=>a.classList.toggle('on',(a.dataset.r==='home'&&!h)||(h&&h.startsWith(a.dataset.r))));
   let v;
   try{setMeta(h);

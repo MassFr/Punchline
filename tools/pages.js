@@ -40,7 +40,8 @@ for(const p of TIER_PRESETS)add('tier-p-'+p.id,'<h2>À classer</h2>'+ul(p.items.
   '<h2>Autres tierlists</h2>'+ul(TIER_PRESETS.filter(y=>y!==p).map(y=>L('tier-p-'+y.id,'Tierlist '+y.name))),[C.home,C.tl]);
 add('classements','',[C.home]);
 const foot={blind:GROUPS.map(([g,ts])=>[('bt-'+ts[0].id),'Blindtest '+g.toLowerCase()]),games:GAMES.map(g=>['jeu-'+g.id,g.title]),tiers:TIER_PRESETS.map(p=>['tier-p-'+p.id,p.name])};
-globalThis.__o={pages,foot,routes:Object.fromEntries(pages.map(p=>[p.route,p.path])),SITE_URL};
+const wall=['albums-cultes','albums-rock','albums-chanson'].flatMap(id=>TIER_PRESETS.find(p=>p.id===id).items).filter(x=>x[2]).map(x=>({n:x[0],u:ART(x[2],300)}));
+globalThis.__o={pages,foot,wall,routes:Object.fromEntries(pages.map(p=>[p.route,p.path])),SITE_URL};
 `;
 const src=helpers+['data.js','routes.js','games.js'].map(f=>fs.readFileSync(d+'/'+f,'utf8')).join('\n')+body;
 vm.runInContext(src,ctx);
