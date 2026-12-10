@@ -610,27 +610,43 @@ function bindPreview(root){if(root._pv)return;root._pv=true;root.addEventListene
 
 /* ============ CURSEUR PERSO ============ */
 /* Lissage indépendant du framerate, étirement selon la vitesse, tout en transform (GPU) */
+/* pointeur « comète » : un point corail suivi d'une traînée qui s'efface.
+   Dessiné dans un seul canvas, à la cadence de l'écran, et arrêté dès que la souris ne bouge plus. */
 function initCursor(){if(!matchMedia('(pointer:fine) and (hover:hover)').matches||navigator.maxTouchPoints>0||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const root=document.documentElement;root.classList.add('cc');
-  const dot=el('<div class="cur-dot"></div>'),ring=el('<div class="cur-ring"><i></i></div>');document.body.append(ring,dot);
-  let x=innerWidth/2,y=innerHeight/2,dx=x,dy=y,rx=x,ry=y,ang=0,st=0,last=0,raf=0;
-  const loop=t=>{const dt=Math.min(.05,(t-(last||t))/1000)||.016;last=t;
-    const kd=1-Math.exp(-dt*38),kr=1-Math.exp(-dt*13);
-    dx+=(x-dx)*kd;dy+=(y-dy)*kd;const px=rx,py=ry;rx+=(x-rx)*kr;ry+=(y-ry)*kr;
-    const vx=(rx-px)/dt,vy=(ry-py)/dt,sp=Math.hypot(vx,vy);
-    const target=Math.min(.38,sp/2600);st+=(target-st)*(1-Math.exp(-dt*16));if(sp>40)ang=Math.atan2(vy,vx);
-    dot.style.transform=`translate3d(${dx}px,${dy}px,0)`;
-    ring.style.transform=`translate3d(${rx}px,${ry}px,0) rotate(${ang}rad) scale(${1+st},${1-st*.7})`;
-    if(Math.abs(x-rx)+Math.abs(y-ry)+st>.15)raf=requestAnimationFrame(loop);else{raf=0;last=0}};
-  const wake=()=>{if(!raf)raf=requestAnimationFrame(loop)};
-  addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;x=e.clientX;y=e.clientY;root.classList.remove('cc-out');wake()},{passive:true});
+  const cv=el('<canvas class="cur-comet" aria-hidden="true"></canvas>');document.body.append(cv);const g=cv.getContext('2d');
+  let W=0,H=0,dpr=1;const size=()=>{dpr=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;g.setTransform(dpr,0,0,dpr,0,0)};size();
+  addEventListener('resize',()=>{size();wake()},{passive:true});
+  let px=W/2,py=H/2,hx=px,hy=py,last=0,raf=0,hot=0,hotT=0,down=0,downT=0,txt=false,out=false,vis=0;const pts=[];
+  const LIFE=170,COL='255,90,54';
+  const frame=t=>{const dt=Math.min(.05,(t-(last||t))/1000)||.016;last=t;
+    const k=1-Math.exp(-dt*34);hx+=(px-hx)*k;hy+=(py-hy)*k;
+    hot+=(hotT-hot)*(1-Math.exp(-dt*14));down+=(downT-down)*(1-Math.exp(-dt*22));vis+=((out||txt?0:1)-vis)*(1-Math.exp(-dt*16));
+    const lp=pts[pts.length-1];if(!lp||Math.hypot(hx-lp.x,hy-lp.y)>.6)pts.push({x:hx,y:hy,t});
+    while(pts.length&&t-pts[0].t>LIFE*(1+hot*.35))pts.shift();
+    g.clearRect(0,0,W,H);
+    const R=(5+hot*3.5)*(1-down*.3);
+    if(pts.length>2&&vis>.01){/* ruban effilé d'un seul tenant : pas de perles aux jointures */
+      const n=pts.length,L=[],Rt=[];
+      for(let a=0;a<n;a++){const p=pts[a],q=pts[Math.min(n-1,a+1)],o=pts[Math.max(0,a-1)];let nx=-(q.y-o.y),ny=q.x-o.x;const d=Math.hypot(nx,ny)||1;nx/=d;ny/=d;
+        const w=R*.95*Math.pow(a/(n-1),.8);L.push([p.x+nx*w,p.y+ny*w]);Rt.push([p.x-nx*w,p.y-ny*w])}
+      g.beginPath();g.moveTo(L[0][0],L[0][1]);for(let a=1;a<n;a++)g.lineTo(L[a][0],L[a][1]);
+      g.arc(hx,hy,R*.95,Math.atan2(L[n-1][1]-hy,L[n-1][0]-hx),Math.atan2(Rt[n-1][1]-hy,Rt[n-1][0]-hx));
+      for(let a=n-1;a>=0;a--)g.lineTo(Rt[a][0],Rt[a][1]);g.closePath();
+      const gr=g.createLinearGradient(pts[0].x,pts[0].y,hx,hy);gr.addColorStop(0,`rgba(${COL},0)`);gr.addColorStop(1,`rgba(${COL},${.75*vis})`);g.fillStyle=gr;g.fill()}
+    if(vis>.01){if(hot>.02){g.beginPath();g.arc(hx,hy,R+7*hot,0,7);g.strokeStyle=`rgba(${COL},${.55*hot*vis})`;g.lineWidth=1.5;g.stroke()}
+      g.beginPath();g.arc(hx,hy,R,0,7);g.fillStyle=`rgba(${COL},${vis})`;g.fill()}
+    const moving=Math.abs(px-hx)+Math.abs(py-hy)>.3||pts.length>1||Math.abs(hotT-hot)>.01||Math.abs(downT-down)>.01||Math.abs((out||txt?0:1)-vis)>.01;
+    if(moving)raf=requestAnimationFrame(frame);else{raf=0;last=0}};
+  const wake=()=>{if(!raf)raf=requestAnimationFrame(frame)};
+  addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;px=e.clientX;py=e.clientY;out=false;wake()},{passive:true});
   document.addEventListener('pointerover',e=>{const t=e.target;
-    ring.classList.toggle('hot',!!t.closest('a,button,.tchip,.sort-item,.ws span,.seg,.rank,input[type=range],label'));
-    ring.classList.toggle('txt',!!t.closest('input:not([type=range]),[contenteditable=true]'))},{passive:true});
-  addEventListener('pointerdown',()=>ring.classList.add('down'),{passive:true});
-  addEventListener('pointerup',()=>ring.classList.remove('down'),{passive:true});
-  document.addEventListener('mouseleave',()=>root.classList.add('cc-out'));
-  document.addEventListener('mouseenter',()=>root.classList.remove('cc-out'))}
+    hotT=t.closest('a,button,.tchip,.sort-item,.ws span,.seg,.rank,input[type=range],label,[role=button]')?1:0;
+    txt=!!t.closest('input:not([type=range]),textarea,[contenteditable=true]');wake()},{passive:true});
+  addEventListener('pointerdown',()=>{downT=1;wake()},{passive:true});
+  addEventListener('pointerup',()=>{downT=0;wake()},{passive:true});
+  document.addEventListener('mouseleave',()=>{out=true;wake()});
+  document.addEventListener('mouseenter',()=>{out=false;wake()})}
 
 /* ============ ACCUEIL ============ */
 const ROT=[-2.2,1.6,-1.1,2.4,-1.8,1.2,-2.6,1.9,-.9,2.1,-1.5,1];
